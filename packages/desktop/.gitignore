@@ -43,3 +43,6 @@ next-env.d.ts
 resources/
 release/
 out/
+
+# Bun cross-compile runtime cache
+.bun-cache/
