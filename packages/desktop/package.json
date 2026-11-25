@@ -1,0 +1,39 @@
+{
+  "name": "@llmgw/desktop",
+  "version": "2.0.0",
+  "private": true,
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node electron/dev.mjs",
+    "dev:web": "next dev -p 3457",
+    "build": "next build",
+    "build:ui": "LLMGW_EXPORT=1 next build",
+    "electron": "electron .",
+    "dist:win": "bun scripts/build-server.ts win && bun run build:ui && electron-builder --win --publish never -c.directories.output=release/windows",
+    "dist:mac": "bun scripts/build-server.ts mac && bun run build:ui && electron-builder --mac --publish never -c.directories.output=release/macos"
+  },
+  "devDependencies": {
+    "@base-ui/react": "1.9.0",
+    "@tailwindcss/turbopack": "4.3.5",
+    "@types/node": "^26",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "clsx": "2.1.1",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "lucide-react": "1.80.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  },
+  "trustedDependencies": [
+    "electron",
+    "sharp",
+    "unrs-resolver"
+  ],
+  "description": "Switch Claude Code between LLM gateways",
+  "author": "AI Machine"
+}

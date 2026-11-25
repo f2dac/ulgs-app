@@ -46,3 +46,9 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# llmgw
+node_modules/
+*.bak
+*.tmp
+.claude/settings.local.json

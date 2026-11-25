@@ -1,0 +1,39 @@
+# Build:  bun run dist:win   -> release/windows/   (NSIS installer .exe)
+#         bun run dist:mac   -> release/macos/     (.dmg, must run on macOS)
+appId: io.llmgw.switcher
+productName: LLM Gateway Switcher
+artifactName: LLM-Gateway-Switcher-${version}-${os}-${arch}.${ext}
+directories:
+  buildResources: build-resources
+files:
+  - package.json
+  - electron/main.cjs
+  - electron/preload.cjs
+  - out/**
+asar: true
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # No code-signing certificate yet; skipping resource editing also avoids needing Wine on Linux.
+  signAndEditExecutable: false
+  extraResources:
+    - from: resources/bin-win
+      to: bin
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.developer-tools
+  identity: null
+  extraResources:
+    - from: resources/bin-mac-${arch}
+      to: bin
+dmg:
+  writeUpdateInfo: false

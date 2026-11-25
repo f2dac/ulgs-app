@@ -1,0 +1,17 @@
+{
+  "name": "llm-gateway-switcher",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "llmgw": "bun packages/cli/src/index.ts",
+    "serve": "bun packages/cli/src/index.ts serve",
+    "desktop": "bun run --cwd packages/desktop dev"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

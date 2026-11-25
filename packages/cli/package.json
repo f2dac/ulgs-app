@@ -1,0 +1,7 @@
+{
+  "name": "llm-gateway-switcher",
+  "version": "2.0.0",
+  "type": "module",
+  "bin": { "llmgw": "src/index.ts", "ccg": "src/index.ts" },
+  "dependencies": { "@llmgw/core": "workspace:*", "@llmgw/server": "workspace:*" }
+}

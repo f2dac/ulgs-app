@@ -1,0 +1,38 @@
+# Run on Docker Desktop:  docker compose up --build
+#   UI:    http://localhost:3457
+#   API:   http://localhost:3456   (Claude Code on this computer uses the proxy here)
+#
+# The containers write to your real Claude settings:
+#   ~/.claude                  -> /root/.claude      (the "user" target)
+#   ${PROJECTS_DIR}            -> /workspace         (add project targets as /workspace/<folder>)
+# Set PROJECTS_DIR in a .env file next to this one, e.g.  PROJECTS_DIR=C:/Development
+services:
+  api:
+    build: .
+    command: ["bun", "packages/cli/src/index.ts", "serve"]
+    ports:
+      - "127.0.0.1:3456:3456"
+    environment:
+      LLMGW_HOST: 0.0.0.0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${USERPROFILE:-${HOME}}/.claude:/root/.claude
+      - ./docker-data/llmgw:/root/.llmgw
+      - ${PROJECTS_DIR:-..}:/workspace
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3456/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      retries: 10
+
+  web:
+    build: .
+    working_dir: /app/packages/desktop
+    command: ["bunx", "next", "dev", "-p", "3457", "-H", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:3457:3457"
+    environment:
+      NEXT_PUBLIC_LLMGW_API: http://localhost:3456
+    depends_on:
+      api:
+        condition: service_healthy
