@@ -120,7 +120,11 @@ describe('server', () => {
   test('health, providers, test-connection', async () => {
     expect(await (await fetch(`${base}/health`)).json()).toMatchObject({ ok: true })
     const providers = (await (await fetch(`${base}/api/providers`)).json()) as any[]
-    expect(providers.map((p) => p.id)).toEqual(['llmgateway', 'openai-compatible', 'local', 'anthropic'])
+    expect(providers.map((p) => p.id)).toEqual([
+      'llmgateway', 'zai', 'deepseek', 'qwen', 'minimax', 'moonshot', 'kimi-code',
+      'openai', 'gemini', 'openrouter', 'nvidia', 'groq', 'cerebras', 'xai', 'mistral', 'together', 'fireworks', 'atlascloud',
+      'openai-compatible', 'local', 'lmstudio', 'anthropic',
+    ])
     expect(providers.find((p) => p.id === 'anthropic').status).toBe('active')
     expect(providers.find((p) => p.id === 'llmgateway').status).toBe('disconnected')
     const t = (await (await post('/api/test-connection', { profileId: 'local' })).json()) as any
@@ -128,12 +132,54 @@ describe('server', () => {
     expect(t.models).toBeUndefined()
   })
 
-  test('never returns api keys', async () => {
-    await fetch(`${base}/api/profiles/llmgateway`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ apiKey: 'llmgtwy_TOPSECRET_123456' }) })
+  test('never returns api keys; saves, keeps and clears them', async () => {
+    const put = (body: unknown) => fetch(`${base}/api/profiles/llmgateway`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const saved = (await (await put({ apiKey: 'llmgtwy_TOPSECRET_123456' })).json()) as any
+    expect(saved).toMatchObject({ hasApiKey: true, keySource: 'saved', keyHint: '…3456' })
     for (const p of ['/api/profiles', '/api/providers', '/api/targets', '/api/config?target=user']) {
       expect(await (await fetch(base + p)).text()).not.toContain('TOPSECRET')
     }
+    expect(((await (await put({ apiKey: '' })).json()) as any).keySource).toBe('saved')
+    expect(((await (await put({ clearApiKey: true })).json()) as any).hasApiKey).toBe(false)
   })
+
+  test('select makes a provider active and switches enabled agents', async () => {
+    const put = (p: string, body: unknown) => fetch(`${base}${p}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    await put('/api/profiles/llmgateway', { apiKey: 'llmgtwy_SELECT_123456789' })
+    await put('/api/agents/aider', { enabled: true })
+    const sel = (await (await post('/api/select', { profileId: 'llmgateway' })).json()) as any
+    expect(sel.agents.map((a: any) => [a.agentId, a.status])).toEqual([
+      ['claude-code', 'applied'],
+      ['aider', 'applied'],
+    ])
+    const providers = (await (await fetch(`${base}/api/providers`)).json()) as any[]
+    expect(providers.find((p) => p.id === 'llmgateway').status).toBe('active')
+    expect(providers.find((p) => p.id === 'llmgateway').keyUrl).toMatch(/^https:/)
+    const list = (await (await fetch(`${base}/api/agents`)).json()) as any
+    expect(list.activeProfileId).toBe('llmgateway')
+    expect(list.agents).toHaveLength(21)
+    expect(JSON.stringify(list)).not.toContain('SELECT_123456789')
+    const back = (await (await post('/api/select', { profileId: 'anthropic' })).json()) as any
+    expect(back.agents.find((a: any) => a.agentId === 'aider').status).toBe('reset')
+    await put('/api/agents/aider', { enabled: false })
+    await put('/api/profiles/llmgateway', { clearApiKey: true })
+  })
+
+  test('install runs the command and streams its log', async () => {
+    process.env.LLMGW_FAKE_INSTALL = '1'
+    const start = (await (await post('/api/agents/codex/install', {})).json()) as any
+    expect(start.command).toContain('npm install -g @openai/codex')
+    let job: any
+    for (let i = 0; i < 150 && !job?.done; i++) {
+      job = await (await fetch(`${base}/api/jobs/${start.jobId}`)).json()
+      if (!job.done) await Bun.sleep(100)
+    }
+    delete process.env.LLMGW_FAKE_INSTALL
+    expect(job.exitCode).toBe(0)
+    expect(job.lines.join('\n')).toContain('simulated install')
+    const more = (await (await fetch(`${base}/api/jobs/${start.jobId}?since=${job.total}`)).json()) as any
+    expect(more.lines).toEqual([])
+  }, 30000)
 
   test('targets and bulk switch', async () => {
     const dirs = ['a', 'b', 'c'].map((n) => {

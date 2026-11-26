@@ -1,6 +1,15 @@
 export interface Bridge {
   apiBase?: string;
   pickFolders?: () => Promise<string[]>;
+  getSettings?: () => Promise<AppSettings>;
+  setSettings?: (patch: Partial<AppSettings>) => Promise<AppSettings>;
+}
+
+export interface AppSettings {
+  theme: "system" | "light" | "dark";
+  openAtLogin: boolean;
+  alwaysOnTop: boolean;
+  closeToTray: boolean;
 }
 
 declare global {
@@ -15,6 +24,10 @@ export interface ProfileView {
   provider: string;
   baseUrl: string;
   hasApiKey: boolean;
+  /** saved = encrypted in the app; env = read from an environment variable. */
+  keySource: "saved" | "env" | null;
+  keyEnv: string | null;
+  keyHint: string | null;
   models: Partial<Record<Alias, string>>;
   availableModels: string[];
   modelDiscovery?: boolean;
@@ -28,6 +41,9 @@ export interface ProviderView {
   defaultBaseUrl: string;
   baseUrlLocked: boolean;
   needsApiKey: boolean;
+  keyUrl: string;
+  group: "gateway" | "anthropic-compatible" | "openai" | "local" | "default";
+  envKeys: string[];
   status: "active" | "connected" | "disconnected";
   profiles: ProfileView[];
 }
@@ -88,4 +104,50 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
   return data as T;
+}
+
+export type ApiStyle = "anthropic" | "openai" | "responses" | "gemini";
+
+export interface AgentView {
+  id: string;
+  name: string;
+  vendor: string;
+  kind: "cli" | "ide-extension" | "editor";
+  support: "auto" | "partial" | "manual";
+  api: ApiStyle[];
+  paths: { win: string; mac: string }[];
+  files: string[];
+  docs: string;
+  note?: string;
+  installed: boolean;
+  detectedAt: string | null;
+  enabled: boolean;
+  compatible: boolean | null;
+  manual?: string[];
+  install: { win?: string; mac?: string; url?: string; command: string | null };
+}
+
+export interface AgentResult {
+  agentId: string;
+  name: string;
+  status: "applied" | "reset" | "unchanged" | "dry-run" | "skipped" | "manual" | "error";
+  files: { file: string; status: string; backup?: string }[];
+  endpoint?: { style: ApiStyle; baseUrl: string };
+  message?: string;
+}
+
+export interface SelectResult {
+  profileId: string;
+  agents: AgentResult[];
+}
+
+export interface JobView {
+  id: string;
+  agentId: string;
+  name: string;
+  command: string;
+  done: boolean;
+  exitCode: number | null;
+  total: number;
+  lines: string[];
 }

@@ -1,6 +1,13 @@
 import { Elysia } from 'elysia'
 import {
   DEFAULT_PORT,
+  applyAgent,
+  getActiveProfileId,
+  getAgent,
+  listAgents,
+  resetAgent,
+  selectProfile,
+  setAgentEnabled,
   PROVIDERS,
   addTargets,
   applyProfile,
@@ -15,14 +22,17 @@ import {
   modelsUrl,
   readSettings,
   redactProfile,
+  resolveApiKey,
   removeTargets,
   resetTargets,
   resolveTargets,
   saveProfile,
   settingsFileFor,
   testConnection,
+  testProfile,
   type Profile,
 } from '@llmgw/core'
+import { listJobs, readJob, startInstall } from './jobs.ts'
 import { anthropicError, cleanModel, convertStream, estimateTokens, toAnthropicResponse, toOpenAIRequest } from './translate.ts'
 
 export * from './translate.ts'
@@ -35,7 +45,8 @@ const json = (data: unknown, status = 200) =>
 const fail = (e: unknown, status = 400) => json({ error: (e as Error).message }, status)
 
 function upstreamKey(profile: Profile, req: Request): string | undefined {
-  if (profile.apiKey) return profile.apiKey
+  const saved = resolveApiKey(profile).key
+  if (saved) return saved
   const auth = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? req.headers.get('x-api-key') ?? undefined
   return auth && auth !== 'local' ? auth : undefined
 }
@@ -74,17 +85,20 @@ async function proxyMessages(profile: Profile, req: Request, body: Json): Promis
 export function createApp() {
   return (
     new Elysia()
-      .get('/health', () => ({ ok: true, name: 'llmgw', version: '2.0.0' }))
+      .get('/health', () => ({ ok: true, name: 'llmgw', version: '2.1.0' }))
 
       // ---------- providers and profiles ----------
       .get('/api/providers', () => {
         const profiles = listProfiles()
         const userUrl = inspectTargets([listTargets()[0]!], profiles)[0]!.baseUrl
+        const activeId = getActiveProfileId()
         return PROVIDERS.map((p) => {
           const mine = profiles.filter((x) => x.provider === p.id)
-          const ready = p.transport === 'default' || mine.some((x) => !p.needsApiKey || x.apiKey)
-          const active =
-            p.transport === 'default'
+          const ready = p.transport === 'default' || mine.some((x) => !p.needsApiKey || resolveApiKey(x).key)
+          // The provider picked with Select; before any Select, whatever Claude Code points at.
+          const active = activeId
+            ? mine.some((x) => x.id === activeId)
+            : p.transport === 'default'
               ? !userUrl
               : mine.some((x) => userUrl === x.baseUrl || userUrl?.endsWith(`/proxy/${encodeURIComponent(x.id)}`))
           return { ...p, status: active ? 'active' : ready ? 'connected' : 'disconnected', profiles: mine.map(redactProfile) }
@@ -94,7 +108,10 @@ export function createApp() {
       .put('/api/profiles/:id', ({ params, body }) => {
         try {
           const b = (body ?? {}) as Json
-          if (b.apiKey === '') delete b.apiKey
+          // An empty field keeps the saved key; clearApiKey removes it.
+          if (b.clearApiKey) b.apiKey = null
+          else if (typeof b.apiKey !== 'string' || !b.apiKey.trim()) delete b.apiKey
+          delete b.clearApiKey
           return redactProfile(saveProfile({ ...b, id: params.id }))
         } catch (e) {
           return fail(e)
@@ -106,7 +123,7 @@ export function createApp() {
           const b = (body ?? {}) as Json
           const provider = getProvider(params.id)
           const profile = saveProfile({ id: b.profileId ?? provider.id, provider: provider.id, baseUrl: b.baseUrl, apiKey: b.apiKey || undefined })
-          const test = provider.transport === 'default' ? null : await testConnection(profile.baseUrl, profile.apiKey)
+          const test = provider.transport === 'default' ? null : await testProfile(profile)
           return { profile: redactProfile(profile), test }
         } catch (e) {
           return fail(e)
@@ -117,14 +134,73 @@ export function createApp() {
         const saved = b.profileId ? findProfile(String(b.profileId)) : undefined
         const baseUrl = b.baseUrl || saved?.baseUrl
         if (!baseUrl) return fail(new Error('baseUrl is required'))
-        const { models, ...res } = await testConnection(baseUrl, b.apiKey || saved?.apiKey)
+        const providerId = saved?.provider ?? b.provider ?? b.profileId
+        let draft: Profile | undefined = saved
+        if (!draft && providerId) {
+          try {
+            draft = { id: String(b.profileId ?? providerId), name: '', provider: getProvider(String(providerId)).id, baseUrl, models: {}, availableModels: [] }
+          } catch {}
+        }
+        const { models, ...res } = draft
+          ? await testProfile(draft, { baseUrl, apiKey: b.apiKey || undefined })
+          : await testConnection(baseUrl, b.apiKey || undefined)
         return res
       })
       .get('/api/models', async ({ query }) => {
         try {
           const profile = getProfile(String(query.profile ?? query.provider ?? 'llmgateway'))
-          const res = await testConnection(profile.baseUrl, profile.apiKey)
+          const res = await testProfile(profile)
           return { profile: profile.id, success: res.success, error: res.error, models: res.models ?? [], pinned: profile.availableModels }
+        } catch (e) {
+          return fail(e)
+        }
+      })
+
+      // ---------- active provider and agents ----------
+      .post('/api/select', ({ body }) => {
+        try {
+          const b = (body ?? {}) as Json
+          const profile = getProfile(String(b.profileId))
+          return selectProfile(profile, { dryRun: Boolean(b.dryRun), port: b.port, agents: Array.isArray(b.agents) ? b.agents.map(String) : undefined })
+        } catch (e) {
+          return fail(e)
+        }
+      })
+      .get('/api/agents', () => {
+        const activeProfileId = getActiveProfileId()
+        const profile = activeProfileId ? findProfile(activeProfileId) : undefined
+        return { activeProfileId, agents: listAgents(profile ?? null) }
+      })
+      .put('/api/agents/:id', ({ params, body }) => {
+        try {
+          return { enabled: setAgentEnabled(params.id, Boolean(((body ?? {}) as Json).enabled)) }
+        } catch (e) {
+          return fail(e)
+        }
+      })
+      .post('/api/agents/:id/apply', ({ params, body }) => {
+        try {
+          const b = (body ?? {}) as Json
+          const id = String(b.profileId ?? getActiveProfileId() ?? '')
+          if (!id) return fail(new Error('Pick the active provider first (Providers → Select)'))
+          return applyAgent(getAgent(params.id), getProfile(id), { dryRun: Boolean(b.dryRun), port: b.port })
+        } catch (e) {
+          return fail(e)
+        }
+      })
+      .post('/api/agents/:id/install', ({ params }) => {
+        try {
+          const job = startInstall(params.id)
+          return { jobId: job.id, command: job.command }
+        } catch (e) {
+          return fail(e)
+        }
+      })
+      .get('/api/jobs', () => listJobs())
+      .get('/api/jobs/:id', ({ params, query }) => readJob(params.id, Number(query.since) || 0) ?? fail(new Error('No such job'), 404))
+      .post('/api/agents/:id/reset', ({ params, body }) => {
+        try {
+          return resetAgent(getAgent(params.id), { dryRun: Boolean(((body ?? {}) as Json).dryRun) })
         } catch (e) {
           return fail(e)
         }

@@ -1,6 +1,6 @@
 {
   "name": "@llmgw/desktop",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
@@ -35,5 +35,8 @@
     "unrs-resolver"
   ],
   "description": "Switch Claude Code between LLM gateways",
-  "author": "AI Machine"
+  "author": {
+    "name": "A.I. MACHINE CO., LTD.",
+    "email": "sale@aimachine.biz"
+  }
 }

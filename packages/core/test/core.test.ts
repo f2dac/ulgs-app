@@ -16,8 +16,10 @@ import {
   removeTargets,
   resetTargets,
   resolveTargets,
+  resolveApiKey,
   saveProfile,
   testConnection,
+  testProfile,
   userSettingsPath,
 } from '../src/index.ts'
 
@@ -32,6 +34,8 @@ beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'llmgw-'))
   process.env.LLMGW_FAKE_HOME = path.join(root, 'home')
   delete process.env.LLMGW_HOME
+  delete process.env.LLMGW_API_KEY
+  delete process.env.DEEPSEEK_API_KEY
 })
 afterEach(() => {
   rmSync(root, { recursive: true, force: true })
@@ -106,8 +110,8 @@ describe('switch engine', () => {
     expect(sa.permissions).toEqual({ allow: ['Read'] })
     expect(sa.env?.KEEP).toBe('me')
     expect(sa.env?.ANTHROPIC_BASE_URL).toBe('https://api.llmgateway.io')
-    expect(sa.env?.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe('glm-5.4[1m]')
-    expect(sa.modelPicker?.availableModels).toHaveLength(18)
+    expect(sa.env?.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe('glm-5.3')
+    expect(sa.modelPicker?.availableModels).toHaveLength(10)
     expect(res[0]!.backup).toBe(`${projectSettingsPath(a!)}.bak`)
     expect(JSON.parse(readFileSync(res[0]!.backup!, 'utf8')).env).toEqual({ KEEP: 'me' })
 
@@ -144,6 +148,63 @@ describe('switch engine', () => {
     applyProfile(getProfile('local'), resolveTargets(['a']), { shared: true })
     expect(existsSync(projectSettingsPath(a, true))).toBe(true)
     expect(existsSync(projectSettingsPath(a, false))).toBe(false)
+  })
+})
+
+describe('api keys', () => {
+  const stateFile = (n: string) => path.join(root, 'home', '.llmgw', n)
+
+  test('saved keys are encrypted, never in profiles.json, and win over the env var', () => {
+    process.env.LLMGW_API_KEY = 'llmgtwy_FROM_ENV_000000'
+    expect(resolveApiKey(getProfile('llmgateway'))).toEqual({ key: 'llmgtwy_FROM_ENV_000000', source: 'env', env: 'LLMGW_API_KEY' })
+    saveProfile({ id: 'llmgateway', apiKey: 'llmgtwy_SAVED_KEY_123456' })
+    expect(readFileSync(stateFile('profiles.json'), 'utf8')).not.toContain('SAVED_KEY')
+    expect(readFileSync(stateFile('secrets.json'), 'utf8')).not.toContain('SAVED_KEY')
+    expect(getProfile('llmgateway').apiKey).toBe('llmgtwy_SAVED_KEY_123456')
+    expect(resolveApiKey(getProfile('llmgateway')).source).toBe('saved')
+
+    saveProfile({ id: 'llmgateway', models: { opus: 'x' } })
+    expect(getProfile('llmgateway').apiKey).toBe('llmgtwy_SAVED_KEY_123456')
+    saveProfile({ id: 'llmgateway', apiKey: null })
+    expect(getProfile('llmgateway').apiKey).toBeUndefined()
+    expect(resolveApiKey(getProfile('llmgateway')).source).toBe('env')
+  })
+
+  test('plain-text keys from v2.0 profiles.json move to the encrypted store', () => {
+    mkdirSync(path.join(root, 'home', '.llmgw'), { recursive: true })
+    writeFileSync(stateFile('profiles.json'), JSON.stringify([{ id: 'llmgateway', name: 'LLMGateway', provider: 'llmgateway', baseUrl: 'https://api.llmgateway.io', apiKey: 'llmgtwy_LEGACY_999999', models: {}, availableModels: [] }]))
+    expect(getProfile('llmgateway').apiKey).toBe('llmgtwy_LEGACY_999999')
+    expect(readFileSync(stateFile('profiles.json'), 'utf8')).not.toContain('LEGACY')
+    expect(readFileSync(stateFile('secrets.json'), 'utf8')).not.toContain('LEGACY')
+  })
+
+  test('env-only key works for switching; proxy profiles keep the key out of settings', () => {
+    const a = proj('a')
+    addTargets([a])
+    process.env.DEEPSEEK_API_KEY = 'sk-deepseek-env-123456'
+    const ds = saveProfile({ id: 'deepseek' })
+    expect(ds.models.sonnet).toBe('deepseek-v4-pro')
+    expect(ds.availableModels).toContain('deepseek-v4-flash')
+    applyProfile(getProfile('deepseek'), resolveTargets(['a']))
+    let env = readSettings(projectSettingsPath(a)).data.env!
+    expect(env.ANTHROPIC_BASE_URL).toBe('https://api.deepseek.com/anthropic')
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBe('sk-deepseek-env-123456')
+
+    saveProfile({ id: 'groq', apiKey: 'gsk_SECRET_ABCDEF12' })
+    applyProfile(getProfile('groq'), resolveTargets(['a']), { port: 4000 })
+    env = readSettings(projectSettingsPath(a)).data.env!
+    expect(env.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:4000/proxy/groq')
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBe('local')
+    expect(() => applyProfile(saveProfile({ id: 'openai' }), resolveTargets(['a']))).toThrow(/OPENAI_API_KEY/)
+  })
+
+  test('Anthropic-compatible providers test against their own model list', async () => {
+    let seen = ''
+    const server = Bun.serve({ port: 0, fetch: (req) => ((seen = new URL(req.url).pathname), Response.json({ data: [{ id: 'm' }] })) })
+    const res = await testProfile(saveProfile({ id: 'zai' }), { baseUrl: `http://127.0.0.1:${server.port}/api/anthropic`, apiKey: 'k' })
+    server.stop(true)
+    expect(res.success).toBe(true)
+    expect(seen).toBe('/api/paas/v4/models')
   })
 })
 

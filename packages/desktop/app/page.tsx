@@ -1,8 +1,10 @@
 "use client";
-import { FolderGit2, Network, Shuffle } from "lucide-react";
+import { Bot, FolderGit2, Network, Settings, Shuffle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { AgentsPage } from "@/components/agents";
 import { MappingPage } from "@/components/mapping";
 import { ProvidersPage } from "@/components/providers";
+import { SettingsPage } from "@/components/settings";
 import { TargetsPage } from "@/components/targets";
 import { Badge } from "@/components/ui/badge";
 import { api, apiBase } from "@/lib/api";
@@ -10,8 +12,10 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { id: "providers", label: "Providers", icon: Network },
+  { id: "agents", label: "Agents", icon: Bot },
   { id: "mapping", label: "Model Mapping", icon: Shuffle },
   { id: "targets", label: "Targets", icon: FolderGit2 },
+  { id: "settings", label: "Settings", icon: Settings },
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
@@ -37,7 +41,7 @@ export default function Home() {
       <aside className="flex w-56 shrink-0 flex-col border-r bg-sidebar">
         <div className="drag px-5 pt-6 pb-5">
           <div className="text-[15px] font-semibold tracking-tight">LLM Gateway Switcher</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">for Claude Code · v2.0</div>
+          <div className="mt-0.5 text-xs text-muted-foreground">Claude Code, Claude Desktop + 19 agents · v2.1</div>
         </div>
         <nav className="flex-1 space-y-1 px-3">
           {TABS.map((t) => (
@@ -74,8 +78,10 @@ export default function Home() {
           ) : (
             <>
               {tab === "providers" && <ProvidersPage />}
+              {tab === "agents" && <AgentsPage />}
               {tab === "mapping" && <MappingPage />}
               {tab === "targets" && <TargetsPage />}
+              {tab === "settings" && <SettingsPage />}
             </>
           )}
         </div>

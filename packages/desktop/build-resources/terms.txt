@@ -1,0 +1,39 @@
+﻿LLM Gateway Switcher - License Agreement / ข้อตกลงการใช้งาน
+
+Publisher / ผู้พัฒนา
+A.I. MACHINE CO., LTD.
+บริษัท เอ.ไอ. แมชชีน จำกัด (สำนักงานใหญ่)
+Tax ID / เลขประจำตัวผู้เสียภาษี: 0135566015971
+41/14 ม.12 ต.ลำลูกกา อ.ลำลูกกา จ.ปทุมธานี 12150
+Mobile: 095-361-4264, 086-260-7999
+E-mail: sale@aimachine.biz
+
+Please read the following before installing. Tick "I accept" to continue.
+โปรดอ่านข้อตกลงด้านล่างก่อนติดตั้ง และติ๊ก "I accept" เพื่อดำเนินการต่อ
+
+1. What the software does
+LLM Gateway Switcher changes Claude Code settings files (~/.claude/settings.json and <project>/.claude/settings.local.json or settings.json) so that Claude Code uses the LLM provider you choose. It only changes the keys it manages (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN and the model aliases) and keeps a .bak copy of each file before writing.
+1. สิ่งที่โปรแกรมทำ
+โปรแกรมจะแก้ไขไฟล์ตั้งค่าของ Claude Code เพื่อให้ใช้ผู้ให้บริการ LLM ที่คุณเลือก โดยแก้เฉพาะค่าที่โปรแกรมดูแล และสำรองไฟล์เดิมเป็น .bak ทุกครั้งก่อนเขียน
+
+2. Your API keys
+API keys you enter are stored only on this computer, encrypted (AES-256-GCM, master key protected by Windows DPAPI for your account) in %USERPROFILE%\.llmgw. They are sent only to the provider you configure. The local proxy listens on 127.0.0.1 only.
+2. API Key ของคุณ
+API Key ถูกเข้ารหัสและเก็บไว้ในเครื่องนี้เท่านั้น และส่งไปยังผู้ให้บริการที่คุณตั้งค่าไว้เท่านั้น
+
+3. Third-party services
+Using a provider (LLMGateway, OpenAI, Gemini, DeepSeek and others) is subject to that provider's own terms, prices and limits. You are responsible for the usage and costs on your accounts.
+3. บริการของผู้ให้บริการภายนอก
+การใช้งานผู้ให้บริการแต่ละรายเป็นไปตามเงื่อนไขและค่าบริการของผู้ให้บริการนั้น ผู้ใช้รับผิดชอบค่าใช้จ่ายในบัญชีของตนเอง
+
+4. No warranty
+The software is provided "as is", without warranty of any kind. To the extent permitted by law, A.I. MACHINE CO., LTD. is not liable for any damage or loss arising from its use.
+4. การไม่รับประกัน
+ซอฟต์แวร์นี้ให้บริการตามสภาพ ("as is") โดยไม่มีการรับประกันใดๆ บริษัทไม่รับผิดชอบต่อความเสียหายที่เกิดจากการใช้งาน เท่าที่กฎหมายอนุญาต
+
+5. Uninstalling
+You can remove the app at any time from Settings > Apps > Installed apps. The uninstaller removes the program, its shortcuts and its entry in the list, and asks whether to also delete your saved profiles and keys.
+5. การถอนการติดตั้ง
+ถอนการติดตั้งได้ทุกเมื่อจาก Settings > Apps > Installed apps โดยจะลบโปรแกรม ทางลัด และรายการในหน้า Apps และถามก่อนว่าจะลบโปรไฟล์และคีย์ที่บันทึกไว้หรือไม่
+
+Copyright © 2026 A.I. MACHINE CO., LTD. All rights reserved.

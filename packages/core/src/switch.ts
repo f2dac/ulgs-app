@@ -1,3 +1,4 @@
+import { resolveApiKey } from './profiles.ts'
 import { getProvider } from './providers.ts'
 import { diffSettings, mergeSettings, readSettings, writeSettings, type SettingsPatch } from './settings.ts'
 import { settingsFileFor } from './targets.ts'
@@ -38,11 +39,15 @@ export function profilePatch(profile: Profile, port = DEFAULT_PORT): SettingsPat
   const env: Record<string, string | null> = Object.fromEntries(MANAGED_ENV.map((k) => [k, null]))
   if (provider.transport === 'default') return { env, availableModels: null }
 
-  if (provider.needsApiKey && !profile.apiKey) {
-    throw new Error(`Profile "${profile.id}" has no API key. Run: llmgw connect ${profile.id} --key <key>`)
+  const { key } = resolveApiKey(profile)
+  if (provider.needsApiKey && !key) {
+    const vars = provider.envKeys.length ? ` or set ${provider.envKeys[0]}` : ''
+    throw new Error(`Profile "${profile.id}" has no API key. Save one on the Providers page, run: llmgw connect ${profile.id} --key <key>${vars}`)
   }
-  env.ANTHROPIC_BASE_URL = provider.transport === 'proxy' ? proxyBaseUrl(profile.id, port) : profile.baseUrl
-  env.ANTHROPIC_AUTH_TOKEN = profile.apiKey || 'local'
+  const proxied = provider.transport === 'proxy'
+  env.ANTHROPIC_BASE_URL = proxied ? proxyBaseUrl(profile.id, port) : profile.baseUrl
+  // Proxied profiles keep the real key inside llmgw: the proxy adds it to each upstream call.
+  env.ANTHROPIC_AUTH_TOKEN = proxied ? 'local' : key || 'local'
   for (const [alias, key] of Object.entries(MODEL_ENV) as [keyof ModelMap, string][]) {
     const v = profile.models[alias]
     if (v) env[key] = v

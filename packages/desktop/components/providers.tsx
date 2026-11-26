@@ -1,6 +1,7 @@
 "use client";
-import { CheckCircle2, Eye, EyeOff, FlaskConical, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, Eye, EyeOff, FlaskConical, KeyRound, Loader2, Radio, Trash2, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { AgentResults } from "@/components/agent-results";
 import { ErrorNote, PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,22 @@ import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { api, type ProviderView, type TestResult } from "@/lib/api";
+import { api, type ProfileView, type ProviderView, type SelectResult, type TestResult } from "@/lib/api";
+
+const GROUPS: { id: ProviderView["group"]; title: string; hint?: string }[] = [
+  { id: "gateway", title: "Gateways" },
+  { id: "anthropic-compatible", title: "Anthropic-compatible APIs", hint: "Claude Code talks to these directly." },
+  { id: "openai", title: "OpenAI-compatible APIs", hint: "Translated by the local proxy (Anthropic Messages ↔ OpenAI Chat Completions)." },
+  { id: "local", title: "Local models" },
+  { id: "default", title: "Default" },
+];
+
+function keyStatus(p: ProfileView | undefined): string | null {
+  if (!p?.hasApiKey) return null;
+  if (p.keySource === "saved") return `Key saved (encrypted)${p.keyHint ? ` ${p.keyHint}` : ""}`;
+  if (p.keySource === "env") return `Key from ${p.keyEnv}`;
+  return null;
+}
 
 const STATUS = {
   active: { tone: "success", label: "Active" },
@@ -20,6 +36,24 @@ export function ProvidersPage() {
   const [providers, setProviders] = useState<ProviderView[]>([]);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<ProviderView | null>(null);
+  const [selecting, setSelecting] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ name: string; result: SelectResult } | null>(null);
+
+  async function select(p: ProviderView) {
+    const profile = p.profiles[0];
+    if (!profile) return;
+    setSelecting(p.id);
+    setError("");
+    try {
+      const result = await api<SelectResult>("/api/select", { method: "POST", body: { profileId: profile.id } });
+      setSelected({ name: p.name, result });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSelecting(null);
+    }
+  }
 
   const load = useCallback(() => {
     api<ProviderView[]>("/api/providers")
@@ -35,13 +69,35 @@ export function ProvidersPage() {
     <>
       <PageHeader
         title="Providers"
-        description="Connect a gateway once, then switch any number of project folders to it from the Targets page."
+        description="Connect a provider, then press Select to make it the active one: every agent turned on in Agents switches to it."
       />
       <ErrorNote>{error}</ErrorNote>
+      {selected && (
+        <Card className="mb-6 p-4" role="status" aria-label="Select result">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <div className="text-sm font-semibold">Active provider: {selected.name}</div>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+              Close
+            </Button>
+          </div>
+          <AgentResults results={selected.result.agents} />
+        </Card>
+      )}
+      <div className="space-y-8">
+      {GROUPS.map((g) => {
+        const list = providers.filter((p) => p.group === g.id);
+        if (!list.length) return null;
+        return (
+      <section key={g.id} aria-label={g.title}>
+        <div className="mb-3">
+          <h2 className="text-sm font-semibold">{g.title}</h2>
+          {g.hint && <p className="text-xs text-muted-foreground">{g.hint}</p>}
+        </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {providers.map((p) => {
+        {list.map((p) => {
           const s = STATUS[p.status];
           const profile = p.profiles[0];
+          const key = keyStatus(profile);
           return (
             <Card key={p.id} className="flex flex-col p-5">
               <div className="flex items-start justify-between gap-3">
@@ -51,22 +107,48 @@ export function ProvidersPage() {
                 </Badge>
               </div>
               <p className="mt-1.5 flex-1 text-[13px] text-muted-foreground">{p.description}</p>
-              <div className="mt-4 flex items-center justify-between gap-3">
-                <code className="truncate font-mono text-xs text-muted-foreground">{profile?.baseUrl ?? p.defaultBaseUrl}</code>
-                {p.transport === "default" ? (
-                  <Badge>Built in</Badge>
-                ) : (
+              <a
+                href={p.keyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex w-fit items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                {p.group === "local" || p.id === "openai-compatible" ? "Get the server" : p.transport === "default" ? "Anthropic Console" : "Get an API key"}
+                <ExternalLink className="size-3" />
+              </a>
+              <code className="mt-3 truncate font-mono text-xs text-muted-foreground">{profile?.baseUrl ?? p.defaultBaseUrl}</code>
+              <div className="mt-3 flex items-center justify-end gap-2">
+                {p.transport !== "default" && (
                   <Button size="sm" variant={p.status === "disconnected" ? "default" : "outline"} onClick={() => setEditing(p)}>
                     {p.status === "disconnected" ? "Connect" : "Configure"}
                   </Button>
                 )}
+                {p.status !== "disconnected" && (
+                  <Button
+                    size="sm"
+                    variant={p.status === "active" ? "ghost" : "default"}
+                    disabled={p.status === "active" || selecting !== null}
+                    onClick={() => select(p)}
+                    aria-label={`Select ${p.name}`}
+                  >
+                    {selecting === p.id ? <Loader2 className="animate-spin" /> : <Radio />}
+                    {p.status === "active" ? "Selected" : "Select"}
+                  </Button>
+                )}
               </div>
-              {p.transport === "proxy" && (
-                <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">Translated by the local proxy (Anthropic Messages ↔ OpenAI Chat Completions).</div>
+              {key && (
+                <div className="mt-3 flex items-center gap-1.5 border-t pt-3 text-xs text-muted-foreground">
+                  <KeyRound className="size-3.5" />
+                  {key}
+                </div>
               )}
             </Card>
           );
         })}
+      </div>
+      </section>
+        );
+      })}
       </div>
       {editing && (
         <ConfigSheet
@@ -94,12 +176,15 @@ function ConfigSheet({ provider, onClose, onSaved }: { provider: ProviderView; o
   const [result, setResult] = useState<TestResult | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const savedKey = profile?.keySource === "saved";
+  const envKey = profile?.keySource === "env" ? profile.keyEnv : null;
+  const envHint = provider.envKeys[0];
 
   async function test() {
     setTesting(true);
     setResult(null);
     try {
-      setResult(await api<TestResult>("/api/test-connection", { method: "POST", body: { baseUrl, apiKey, profileId } }));
+      setResult(await api<TestResult>("/api/test-connection", { method: "POST", body: { baseUrl, apiKey, profileId, provider: provider.id } }));
     } catch (e) {
       setResult({ success: false, latency: 0, error: (e as Error).message });
     } finally {
@@ -107,13 +192,19 @@ function ConfigSheet({ provider, onClose, onSaved }: { provider: ProviderView; o
     }
   }
 
-  async function save() {
+  async function save(clearApiKey = false) {
+    if (!clearApiKey && provider.needsApiKey && !apiKey.trim() && !profile?.hasApiKey) {
+      setError(`Enter an API key for ${provider.name}${envHint ? `, or set ${envHint} and restart the app` : ""}.`);
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       await api(`/api/profiles/${encodeURIComponent(profileId)}`, {
         method: "PUT",
-        body: { provider: provider.id, baseUrl, apiKey, modelDiscovery: discovery },
+        body: clearApiKey
+          ? { provider: provider.id, clearApiKey: true }
+          : { provider: provider.id, baseUrl, apiKey: apiKey.trim(), modelDiscovery: discovery },
       });
       onSaved();
     } catch (e) {
@@ -133,7 +224,7 @@ function ConfigSheet({ provider, onClose, onSaved }: { provider: ProviderView; o
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={() => save()} disabled={saving}>
             {saving && <Loader2 className="animate-spin" />}
             Save
           </Button>
@@ -154,7 +245,7 @@ function ConfigSheet({ provider, onClose, onSaved }: { provider: ProviderView; o
             type={show ? "text" : "password"}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder={profile?.hasApiKey ? "Saved. Type to replace" : provider.needsApiKey ? "llmgtwy_…" : "Optional"}
+            placeholder={savedKey ? "Saved. Type to replace" : envKey ? `Using ${envKey}. Type to save a key instead` : provider.needsApiKey ? "Paste your API key" : "Optional"}
             className="pr-10 font-mono text-[13px]"
             autoComplete="off"
             spellCheck={false}
@@ -167,6 +258,21 @@ function ConfigSheet({ provider, onClose, onSaved }: { provider: ProviderView; o
           >
             {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
           </button>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span id="keyStatus">
+            {savedKey
+              ? `Saved and encrypted on this computer${profile?.keyHint ? ` (${profile.keyHint})` : ""}.`
+              : envKey
+                ? `Read from the ${envKey} environment variable. A key saved here takes priority.`
+                : `Stored encrypted on this computer, never in settings or git.${envHint ? ` Falls back to ${envHint}.` : ""}`}
+          </span>
+          {savedKey && (
+            <Button size="sm" variant="ghost" onClick={() => save(true)} disabled={saving} className="h-7 shrink-0 px-2 text-xs">
+              <Trash2 className="size-3.5" />
+              Remove key
+            </Button>
+          )}
         </div>
       </div>
 

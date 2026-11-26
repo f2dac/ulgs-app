@@ -1,0 +1,194 @@
+[
+  {
+    "model": "kimi-k3.1-pro",
+    "status": 200,
+    "ms": 5883,
+    "ok": true
+  },
+  {
+    "model": "kimi-k3.1-pro-highspeed",
+    "status": 200,
+    "ms": 2629,
+    "ok": true
+  },
+  {
+    "model": "glm-5.3-prime",
+    "status": 200,
+    "ms": 3029,
+    "ok": true
+  },
+  {
+    "model": "glm-5.3-flash",
+    "status": 200,
+    "ms": 3387,
+    "ok": true
+  },
+  {
+    "model": "deepseek-v4.1-flash-1017",
+    "status": 200,
+    "ms": 1261,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "deepseek-v4-pro",
+    "status": 200,
+    "ms": 1931,
+    "ok": true
+  },
+  {
+    "model": "muse-spark-1.3",
+    "status": 200,
+    "ms": 2412,
+    "ok": true
+  },
+  {
+    "model": "ling-3.1-flash",
+    "status": 200,
+    "ms": 2511,
+    "ok": true
+  },
+  {
+    "model": "ling-3.0-flash-vl",
+    "status": 200,
+    "ms": 1007,
+    "ok": true,
+    "text": "The user is asking me to reply"
+  },
+  {
+    "model": "minimax-m3.1-flash",
+    "status": 200,
+    "ms": 1019,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "nemotron-3-ultra-550b",
+    "status": 200,
+    "ms": 1417,
+    "ok": true
+  },
+  {
+    "model": "qwen3-coder-flash",
+    "status": 200,
+    "ms": 1513,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "grok-4-7",
+    "status": 200,
+    "ms": 26630,
+    "ok": true
+  },
+  {
+    "model": "qwen3.8-2.4t-a95b",
+    "status": 200,
+    "ms": 4099,
+    "ok": true
+  },
+  {
+    "model": "qwen3.8-omni-flash",
+    "status": 200,
+    "ms": 1696,
+    "ok": true
+  },
+  {
+    "model": "qwen3.8-flash",
+    "status": 200,
+    "ms": 2740,
+    "ok": true
+  },
+  {
+    "model": "qwen3.8-max",
+    "status": 200,
+    "ms": 2482,
+    "ok": true
+  },
+  {
+    "model": "qwen3.8-27b",
+    "status": 200,
+    "ms": 3064,
+    "ok": true
+  },
+  {
+    "model": "gpt-6.1-sol",
+    "status": 200,
+    "ms": 1732,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "gpt-6.1-terra",
+    "status": 200,
+    "ms": 1773,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "gpt-6-luna",
+    "status": 200,
+    "ms": 1975,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "gpt-6.2-astra",
+    "status": 200,
+    "ms": 6101,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "gemini-4-neon",
+    "status": 200,
+    "ms": 4273,
+    "ok": true
+  },
+  {
+    "model": "gemini-4-carbon",
+    "status": 200,
+    "ms": 4344,
+    "ok": true
+  },
+  {
+    "model": "gemini-4-argon",
+    "status": 200,
+    "ms": 8336,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "gemini-4-hydrogen",
+    "status": 200,
+    "ms": 2500,
+    "ok": true
+  },
+  {
+    "model": "claude-fable-5-2",
+    "status": 200,
+    "ms": 3410,
+    "ok": true
+  },
+  {
+    "model": "claude-opus-5-5",
+    "status": 200,
+    "ms": 2440,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "claude-sonnet-5-5",
+    "status": 200,
+    "ms": 2046,
+    "ok": true,
+    "text": "OK"
+  },
+  {
+    "model": "claude-haiku-5-5",
+    "status": 200,
+    "ms": 1467,
+    "ok": true,
+    "text": "OK"
+  }
+]

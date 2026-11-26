@@ -1,9 +1,9 @@
 // Electron main process.
 // Dev: loads the Next.js dev server and runs the CLI with Bun.
 // Packaged: serves the static UI over app:// and runs the bundled llmgw binary.
-const { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } = require('electron')
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, shell } = require('electron')
 const { spawn } = require('node:child_process')
-const { existsSync } = require('node:fs')
+const { existsSync, readFileSync, writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
@@ -16,6 +16,57 @@ process.env.LLMGW_API = API
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
 let server = null
+let mainWindow = null
+let tray = null
+let quitting = false
+
+// ---------- app settings (Settings page) ----------
+const DEFAULTS = { theme: 'system', openAtLogin: false, alwaysOnTop: false, closeToTray: false }
+const settingsFile = () => path.join(app.getPath('userData'), 'llmgw-desktop.json')
+function readSettings() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(readFileSync(settingsFile(), 'utf8')) }
+  } catch {
+    return { ...DEFAULTS }
+  }
+}
+function iconPath() {
+  const packaged = path.join(process.resourcesPath, 'icon.png')
+  return app.isPackaged && existsSync(packaged) ? packaged : path.join(__dirname, '..', 'build-resources', 'icon.png')
+}
+function showWindow() {
+  if (!mainWindow) return createWindow()
+  mainWindow.show()
+  mainWindow.focus()
+}
+function ensureTray(on) {
+  if (on && !tray) {
+    tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 }))
+    tray.setToolTip('LLM Gateway Switcher')
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open LLM Gateway Switcher', click: showWindow },
+      { type: 'separator' },
+      { label: 'Quit', click: () => { quitting = true; app.quit() } },
+    ]))
+    tray.on('click', showWindow)
+  } else if (!on && tray) {
+    tray.destroy()
+    tray = null
+  }
+}
+function applySettings(s) {
+  nativeTheme.themeSource = ['dark', 'light', 'system'].includes(s.theme) ? s.theme : 'system'
+  if (process.platform === 'win32' || process.platform === 'darwin') app.setLoginItemSettings({ openAtLogin: Boolean(s.openAtLogin) })
+  mainWindow?.setAlwaysOnTop(Boolean(s.alwaysOnTop))
+  ensureTray(Boolean(s.closeToTray))
+}
+ipcMain.handle('get-settings', () => ({ ...readSettings(), openAtLogin: app.getLoginItemSettings().openAtLogin }))
+ipcMain.handle('set-settings', (_e, patch) => {
+  const next = { ...readSettings(), ...patch }
+  writeFileSync(settingsFile(), JSON.stringify(next, null, 2))
+  applySettings(next)
+  return next
+})
 
 async function healthy() {
   try {
@@ -58,7 +109,7 @@ function serveStaticUi() {
 }
 
 function createWindow() {
-  const win = new BrowserWindow({
+  const win = (mainWindow = new BrowserWindow({
     width: 1180,
     height: 780,
     minWidth: 900,
@@ -71,7 +122,16 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  }))
+  win.setAlwaysOnTop(Boolean(readSettings().alwaysOnTop))
+  // Close to tray: the window hides and the server keeps running until Quit from the tray menu.
+  win.on('close', (e) => {
+    if (!quitting && readSettings().closeToTray) {
+      e.preventDefault()
+      win.hide()
+    }
   })
+  win.on('closed', () => { mainWindow = null })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
@@ -91,13 +151,16 @@ ipcMain.handle('pick-folders', async (event) => {
 })
 
 if (!app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', showWindow)
+app.on('before-quit', () => { quitting = true })
 
 app.whenReady().then(async () => {
   serveStaticUi()
+  applySettings(readSettings())
   await ensureServer()
   createWindow()
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())
 })
 
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => { if (!readSettings().closeToTray) app.quit() })
 app.on('quit', () => server?.kill())

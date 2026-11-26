@@ -13,6 +13,7 @@ export function chatUrl(baseUrl: string): string {
 }
 
 function explain(status: number): string {
+  if (status === 400) return 'Rejected (400). Usually an invalid API Key.'
   if (status === 401) return 'Invalid API Key (401)'
   if (status === 403) return 'Access denied for this key (403)'
   if (status === 404) return 'No model list at this URL (404). Check the Base URL.'
@@ -25,12 +26,14 @@ export async function testConnection(
   baseUrl: string,
   apiKey?: string,
   timeoutMs = 10_000,
+  /** Use this model-list URL instead of <baseUrl>/v1/models. */
+  listUrl?: string,
 ): Promise<ConnectionTestResult> {
   const start = performance.now()
   const ms = () => Math.round(performance.now() - start)
   let url: string
   try {
-    url = modelsUrl(baseUrl)
+    url = listUrl || modelsUrl(baseUrl)
     new URL(url)
   } catch {
     return { success: false, latency: 0, error: 'Base URL is not a valid URL' }

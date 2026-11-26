@@ -31,7 +31,10 @@ export function MappingPage() {
   }, []);
 
   const profile = profiles.find((p) => p.id === id);
+  const loaded = profile !== undefined;
 
+  // Reload the form only when a different profile is chosen. Saving replaces the profile
+  // object in state, and reacting to that would immediately clear the "Saved" state.
   useEffect(() => {
     if (!profile) return;
     setModels(profile.models);
@@ -39,7 +42,8 @@ export function MappingPage() {
     setCatalog([]);
     setCatalogNote("");
     setSaved(false);
-  }, [profile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, loaded]);
 
   const refresh = useCallback(async () => {
     if (!id) return;

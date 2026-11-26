@@ -2,6 +2,15 @@
 import { parseArgs } from 'node:util'
 import {
   DEFAULT_PORT,
+  applyAgent,
+  installCommand,
+  getActiveProfileId,
+  getAgent,
+  listAgents,
+  resetAgent,
+  selectProfile,
+  setAgentEnabled,
+  type AgentResult,
   PROVIDERS,
   USER_TARGET,
   addTargets,
@@ -18,7 +27,9 @@ import {
   resolveDir,
   resolveTargets,
   saveProfile,
+  secretBackend,
   testConnection,
+  testProfile,
   type ModelMap,
   type SwitchResult,
   type Target,
@@ -29,8 +40,10 @@ const HELP = `llmgw — switch Claude Code between LLM gateways
 Usage: llmgw <command> [options]
 
 Providers and profiles
-  connect <provider> [--key K] [--base-url U] [--as ID] [--set-active]
+  connect <provider> [--key K] [--clear-key] [--base-url U] [--as ID] [--set-active]
                                    Save a connection (providers: ${PROVIDERS.map((p) => p.id).join(', ')})
+                                   --key is stored encrypted in ~/.llmgw/secrets.json. Without a saved
+                                   key, the provider's env var is used (LLMGW_API_KEY for llmgateway).
   test [profile]                   Test the connection of a profile (default: llmgateway)
   map [--profile ID] [--opus M] [--sonnet M] [--haiku M] [--fable M] [--small-fast M]
                                    Map Claude aliases to gateway models
@@ -43,7 +56,15 @@ Targets (project folders)
   targets list                     Show every target and the gateway it uses now
   targets remove <id|path...>      Forget folders (their settings files are left alone)
 
-Switching
+Active provider and agents
+  select <profile> [--agents a,b]  Make a profile the active provider: every enabled agent switches to it
+  agents [list]                    Every supported agent, where its config lives and whether it is installed
+  agents enable|disable <id...>    Choose which agents follow the active provider
+  agents install <id>              Run the agent's official install command
+  agents apply|reset <id> [--profile P]
+                                   Point one agent at a profile, or remove what llmgw wrote
+
+Switching project folders (Claude Code)
   switch <profile> [--targets all|projects|id,id,...] [--dry-run]
                                    Apply one profile to many targets at once
   status                           Show providers, profiles and targets
@@ -71,6 +92,7 @@ const { values: f, positionals } = parseArgs({
     as: { type: 'string' },
     name: { type: 'string' },
     'set-active': { type: 'boolean' },
+    'clear-key': { type: 'boolean' },
     profile: { type: 'string' },
     opus: { type: 'string' },
     sonnet: { type: 'string' },
@@ -84,6 +106,7 @@ const { values: f, positionals } = parseArgs({
     scope: { type: 'string' },
     shared: { type: 'boolean' },
     'dry-run': { type: 'boolean' },
+    agents: { type: 'string' },
     port: { type: 'string' },
     json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
@@ -180,10 +203,10 @@ async function main(): Promise<void> {
         provider: provider.id,
         name: str(f.name),
         baseUrl: str(f['base-url']),
-        apiKey: str(f.key) ?? process.env.LLMGW_API_KEY,
+        apiKey: f['clear-key'] ? null : str(f.key),
         modelDiscovery: f.discovery === undefined ? undefined : Boolean(f.discovery),
       })
-      const test = provider.transport === 'default' ? null : await testConnection(profile.baseUrl, profile.apiKey)
+      const test = provider.transport === 'default' ? null : await testProfile(profile)
       out({ profile: redactProfile(profile), test }, () => {
         console.log(`${green('✔')} Saved profile ${bold(profile.id)} → ${profile.baseUrl}`)
         if (test) printTest(test)
@@ -194,7 +217,7 @@ async function main(): Promise<void> {
     }
     case 'test': {
       const profile = getProfile(rest[0] ?? str(f.profile) ?? 'llmgateway')
-      const res = await testConnection(str(f['base-url']) ?? profile.baseUrl, str(f.key) ?? profile.apiKey)
+      const res = await testProfile(profile, { baseUrl: str(f['base-url']), apiKey: str(f.key) })
       out({ profile: profile.id, ...res, models: undefined }, () => {
         console.log(`${bold(profile.name)}  ${dim(profile.baseUrl)}`)
         printTest(res)
@@ -241,7 +264,7 @@ async function main(): Promise<void> {
       out({ profiles: all }, () =>
         table([
           [bold('ID'), bold('PROVIDER'), bold('BASE URL'), bold('KEY')],
-          ...all.map((p) => [p.id, p.provider, p.baseUrl, p.hasApiKey ? green('set') : dim('none')]),
+          ...all.map((p) => [p.id, p.provider, p.baseUrl, keyLabel(p)]),
         ]),
       )
       break
@@ -290,12 +313,61 @@ async function main(): Promise<void> {
       report(resetTargets(targets, opts()), `Reset ${targets.length} target(s) to Anthropic default`)
       break
     }
+    case 'select': {
+      const id = rest[0]
+      if (!id) throw new Error('Usage: llmgw select <profile> [--agents a,b]')
+      const res = selectProfile(getProfile(id), { dryRun: Boolean(f['dry-run']), port: Number(str(f.port)) || DEFAULT_PORT, agents: str(f.agents)?.split(',').map((x) => x.trim()).filter(Boolean) })
+      out(res, () => {
+        console.log(bold(`${f['dry-run'] ? 'Dry run: ' : ''}Active provider → ${getProfile(id).name}`))
+        printAgentResults(res.agents)
+      })
+      if (res.agents.some((a) => a.status === 'error')) process.exitCode = 1
+      break
+    }
+    case 'agents': {
+      const [sub, ...ids] = rest
+      if (sub === 'enable' || sub === 'disable') {
+        if (!ids.length) throw new Error(`Usage: llmgw agents ${sub} <id...>`)
+        let now: string[] = []
+        for (const id of ids) now = setAgentEnabled(id, sub === 'enable')
+        out({ enabled: now }, () => console.log(`Enabled: ${now.join(', ') || dim('none')}`))
+      } else if (sub === 'install') {
+        const agent = getAgent(ids[0] ?? '')
+        const cmd = installCommand(agent.id)
+        if (!cmd) throw new Error(`${agent.name} has no install command for this OS. See ${agent.docs}`)
+        console.log(dim(`$ ${cmd}`))
+        const { spawnSync } = await import('node:child_process')
+        const r = process.platform === 'win32'
+          ? spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { stdio: 'inherit' })
+          : spawnSync('/bin/bash', ['-lc', cmd], { stdio: 'inherit' })
+        process.exitCode = r.status ?? 1
+      } else if (sub === 'apply' || sub === 'reset') {
+        const agent = getAgent(ids[0] ?? '')
+        const profileId = str(f.profile) ?? getActiveProfileId()
+        if (sub === 'apply' && !profileId) throw new Error('Name a profile with --profile, or run llmgw select <profile> first')
+        const r = sub === 'apply' ? applyAgent(agent, getProfile(profileId!), { dryRun: Boolean(f['dry-run']), port: Number(str(f.port)) || DEFAULT_PORT }) : resetAgent(agent, { dryRun: Boolean(f['dry-run']) })
+        out(r, () => printAgentResults([r]))
+        if (r.status === 'error') process.exitCode = 1
+      } else if (sub === 'list' || sub === undefined) {
+        const active = getActiveProfileId()
+        const views = listAgents(active ? findProfile(active) ?? null : null)
+        out({ activeProfileId: active, agents: views }, () => {
+          console.log(`${bold('Active provider')}: ${active ?? dim('none (run llmgw select <profile>)')}\n`)
+          table([
+            [bold('ID'), bold('ON'), bold('INSTALLED'), bold('SUPPORT'), bold('CONFIG')],
+            ...views.map((v) => [v.id, v.enabled ? green('●') : dim('○'), v.installed ? green('yes') : dim('no'), v.support, process.platform === 'darwin' ? v.paths[0]!.mac : v.paths[0]!.win]),
+          ])
+        })
+      } else throw new Error('Usage: llmgw agents [list] | enable|disable <id...> | install <id> | apply|reset <id> [--profile P]')
+      break
+    }
     case 'status': {
       const profiles = listProfiles()
       const states = inspectTargets(listTargets(), profiles, Boolean(f.shared))
       out({ profiles: profiles.map(redactProfile), targets: states }, () => {
         console.log(bold('Profiles'))
-        table(profiles.map((p) => [`  ${p.id}`, p.baseUrl, p.apiKey ? green('key set') : dim('no key')]))
+        table(profiles.map((p) => [`  ${p.id}`, p.baseUrl, keyLabel(redactProfile(p))]))
+        console.log(dim(`  keys: ~/.llmgw/secrets.json (AES-256-GCM, master key ${secretBackend() === 'dpapi' ? 'protected by Windows DPAPI' : secretBackend() === 'file' ? 'in a 0600 file' : 'not created yet'})`))
         console.log(`\n${bold('Targets')}`)
         printTargets(true)
       })
@@ -311,6 +383,24 @@ async function main(): Promise<void> {
     }
     default:
       throw new Error(`Unknown command "${cmd}". Run "llmgw --help".`)
+  }
+}
+
+function keyLabel(p: ReturnType<typeof redactProfile>): string {
+  if (p.keySource === 'saved') return green(`saved ${p.keyHint ?? ''}`.trim())
+  if (p.keySource === 'env') return green(`from ${p.keyEnv}`)
+  return dim('none')
+}
+
+function printAgentResults(results: AgentResult[]): void {
+  const mark: Record<AgentResult['status'], string> = {
+    applied: green('✔ applied'), reset: green('✔ reset'), unchanged: dim('• unchanged'), 'dry-run': yellow('~ would change'),
+    skipped: yellow('– skipped'), manual: yellow('☞ manual'), error: red('✖ error'),
+  }
+  for (const r of results) {
+    console.log(`  ${mark[r.status]}  ${bold(r.name)}${r.endpoint ? dim(`  ${r.endpoint.style} ${r.endpoint.baseUrl}`) : ''}`)
+    for (const file of r.files.filter((x) => x.status !== 'unchanged')) console.log(dim(`      ${file.status} ${file.file}`))
+    if (r.message) for (const line of r.message.split('\n')) console.log(`      ${r.status === 'error' ? red(line) : line}`)
   }
 }
 
