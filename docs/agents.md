@@ -37,4 +37,22 @@
 |---|---|---|---|---|---|
 | Claude Desktop (third-party inference) | anthropic (`/v1/messages`) | อัตโนมัติบางส่วน | Windows `%USERPROFILE%\.llmgw\claude-desktop\llmgw.json` + `llmgw.reg`<br>macOS `~/.llmgw/claude-desktop/llmgw.json` + `llmgw.mobileconfig` | Windows `%LOCALAPPDATA%\Claude-3p\configLibrary\`, policy `HKLM/HKCU\SOFTWARE\Policies\Claude`<br>macOS `~/Library/Application Support/Claude-3p/configLibrary/`, `/Library/Managed Preferences/com.anthropic.claudefordesktop.plist` | [gateway](https://claude.com/docs/third-party/claude-desktop/gateway) |
 
-Claude Desktop ไม่อ่าน `ANTHROPIC_BASE_URL` หรือ `~/.claude/settings.json` และเอกสารห้ามเครื่องมืออื่นเขียนไฟล์ใน `configLibrary` เอง llmgw จึงสร้างไฟล์ config แบบ gateway (`inferenceProvider`, `inferenceGatewayBaseUrl`, `inferenceGatewayApiKey`, `inferenceModels`) ให้นำเข้าเอง: Help → Troubleshooting → Enable Developer Mode → Developer → Configure Third-Party Inference → Import configuration → Apply Changes หรือดับเบิลคลิก `.reg` (Windows) / `.mobileconfig` (macOS) แล้วเปิดแอปใหม่
+Claude Desktop ไม่อ่าน `ANTHROPIC_BASE_URL` หรือ `~/.claude/settings.json` llmgw จึงสร้างไฟล์ config แบบ gateway (`inferenceProvider`, `inferenceGatewayBaseUrl`, `inferenceGatewayApiKey`, `inferenceModels`, `disableDeploymentModeChooser`)
+
+### ทำไมบัญชีฟรียังเจอ "out of free messages" (แก้ 27 พ.ย. 2026)
+
+Claude Desktop มี 2 โหมด เลือกที่หน้า sign-in ([installation](https://claude.com/docs/third-party/claude-desktop/installation), [configuration](https://claude.com/docs/third-party/claude-desktop/configuration)):
+
+- **Claude Desktop on 3P**: Chat, Cowork และ Code ส่งทุกคำขอไปที่ gateway ของเรา ไม่ต้องมีบัญชี Anthropic ไม่มีโควตาของ Claude.ai
+- **ล็อกอิน Claude.ai**: เป็นแอปปกติ ใช้แผนและโควตาของบัญชีนั้น config third-party ถูกข้ามทั้งหมด บัญชีฟรีจึงเจอ "You are out of free messages" และหน้า Upgrade ซึ่ง llmgw เลี่ยงไม่ได้และไม่ควรเลี่ยง
+
+เวอร์ชันก่อนสร้าง config ถูกต้องแต่ไม่ได้กันการล็อกอิน Claude.ai ตอนนี้ llmgw ตั้ง `disableDeploymentModeChooser = true` ซึ่งเป็นคีย์ทางการที่ปิดตัวเลือก Claude.ai ในหน้า sign-in ให้แอปเปิดในโหมด 3P เสมอ
+
+ขั้นตอน:
+
+1. กด Select / Apply ใน llmgw
+2. Windows: ดับเบิลคลิก `%USERPROFILE%\.llmgw\claude-desktop\llmgw.reg` แล้วยืนยัน (เขียนที่ `HKCU\SOFTWARE\Policies\Claude`) / macOS: ติดตั้ง `llmgw.mobileconfig` ใน System Settings → Profiles
+3. ปิด Claude Desktop ให้สนิท (รวมไอคอนใน system tray) แล้วเปิดใหม่ ถ้ายังเห็นแชท Claude.ai ให้ Log out ก่อน
+4. ตรวจผล: Help → Troubleshooting → Generate Diagnostic Report ดู `deployment-mode.txt` และ `provider-status.txt`
+
+ข้อควรรู้: ถ้ามีค่าใดๆ ใต้ `HKLM\SOFTWARE\Policies\Claude` แอปจะไม่อ่าน HKCU เลย, ค่า policy ทำให้หน้า Configure Third-Party Inference เป็นแบบอ่านอย่างเดียว, ถ้า provider เป็นแบบ OpenAI ต้องเปิด llmgw (proxy) ไว้ระหว่างใช้, ถ้าต้องการกลับไปใช้บัญชี Claude.ai ให้กด Reset ใน llmgw แล้วดับเบิลคลิก `llmgw-remove.reg` (macOS ลบโปรไฟล์) แล้วเปิดแอปใหม่

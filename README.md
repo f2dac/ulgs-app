@@ -42,7 +42,7 @@ Silent install on Windows: `LLM-Gateway-Switcher-2.1.0-win-x64.exe /S`. Silent u
 3. **Providers**: press **Select** on the provider you want to use. Every agent that is on switches to it.
 4. Restart the agent (for example start a new `claude` session).
 
-Claude Desktop does not read Claude Code's settings. For it, Apply creates a gateway config in `~/.llmgw/claude-desktop/` (`.json`, `.reg`, `.mobileconfig`). Import it in Claude Desktop under Help → Troubleshooting → Enable Developer Mode → Developer → Configure Third-Party Inference.
+Claude Desktop does not read Claude Code's settings. For it, Apply creates a gateway config in `~/.llmgw/claude-desktop/` (`.json`, `.reg`, `.mobileconfig`). Double-click `llmgw.reg` (Windows) or install `llmgw.mobileconfig` (macOS), then quit and reopen Claude Desktop. Your models are used only in Claude Desktop's third-party mode: if you sign in with a Claude.ai account, the app uses that account's plan and limits instead (a free account shows "out of free messages"). The config sets `disableDeploymentModeChooser` so the app always opens in third-party mode; run `llmgw-remove.reg` after Reset to undo it. Details: [docs/agents.md](docs/agents.md#claude-desktop-เพิ่ม-26-พย-2026).
 
 ## CLI
 

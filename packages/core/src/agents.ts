@@ -209,7 +209,7 @@ export const AGENTS: AgentDef[] = [
       { win: '%LOCALAPPDATA%\\Claude-3p\\configLibrary\\', mac: '~/Library/Application Support/Claude-3p/configLibrary/' },
     ],
     docs: 'https://claude.com/docs/third-party/claude-desktop/gateway',
-    note: 'Claude Desktop ไม่อ่าน settings.json: llmgw สร้างไฟล์ config แบบ gateway ให้ แล้วนำเข้าใน Claude Desktop: Help → Troubleshooting → Enable Developer Mode → Developer → Configure Third-Party Inference → Import configuration → Apply Changes (หรือดับเบิลคลิก .reg / .mobileconfig)',
+    note: 'Claude Desktop ใช้โมเดลของคุณได้เฉพาะโหมด third-party (3P) เท่านั้น ถ้าล็อกอินบัญชี Claude.ai แอปจะใช้โควตาของบัญชีนั้น (บัญชีฟรีจะเจอข้อความ "out of free messages") llmgw ตั้ง disableDeploymentModeChooser ให้แอปเปิดในโหมด 3P เสมอ ขั้นตอน: Windows ดับเบิลคลิก llmgw.reg (ยืนยัน UAC) / macOS ติดตั้ง llmgw.mobileconfig แล้วปิด Claude Desktop ให้สนิทและเปิดใหม่ ถ้ายังเห็นหน้าแชท Claude.ai ให้ Log out ก่อน ห้ามล็อกอิน Claude.ai ในหน้า sign-in ตรวจผลได้ที่ Help → Troubleshooting → Generate Diagnostic Report (deployment-mode.txt) ปุ่ม Reset ลบไฟล์แต่ค่าที่นำเข้าแล้วต้องลบด้วย llmgw-remove.reg / ลบโปรไฟล์ใน System Settings',
     files: () => claudeDesktopFiles(),
     detect: () => detectClaudeDesktop(),
     plan: (ctx) => {
@@ -219,16 +219,23 @@ export const AGENTS: AgentDef[] = [
         inferenceGatewayApiKey: ctx.key,
         inferenceGatewayAuthScheme: 'bearer',
         inferenceModels: ctx.models.slice(0, 8),
+        // Without this the sign-in screen offers Claude.ai sign-in, and a signed-in account ignores this config and uses its own plan limits.
+        disableDeploymentModeChooser: true,
       }
       const str = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
       const xml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      const [json, reg, mobile] = claudeDesktopFiles()
+      const [json, reg, mobile, unreg] = claudeDesktopFiles()
       return [
         { file: json!, transform: () => `${JSON.stringify(cfg, null, 2)}\n` },
         {
           file: reg!,
           transform: () =>
-            ['Windows Registry Editor Version 5.00', '', '[HKEY_CURRENT_USER\\SOFTWARE\\Policies\\Claude]', ...Object.entries(cfg).map(([k, v]) => `"${k}"=${JSON.stringify(str(v))}`), ''].join('\r\n'),
+            // Booleans as REG_DWORD, everything else REG_SZ: the app ignores REG_QWORD / REG_MULTI_SZ / REG_BINARY.
+            ['Windows Registry Editor Version 5.00', '', `[${CLAUDE_POLICY_KEY}]`, ...Object.entries(cfg).map(([k, v]) => `"${k}"=${typeof v === 'boolean' ? `dword:0000000${v ? 1 : 0}` : JSON.stringify(str(v))}`), ''].join('\r\n'),
+        },
+        {
+          file: unreg!,
+          transform: () => ['Windows Registry Editor Version 5.00', '', `[${CLAUDE_POLICY_KEY}]`, ...Object.keys(cfg).map((k) => `"${k}"=-`), ''].join('\r\n'),
         },
         {
           file: mobile!,
@@ -241,7 +248,7 @@ export const AGENTS: AgentDef[] = [
 <key>PayloadIdentifier</key><string>io.llmgw.claudedesktop.settings</string>
 <key>PayloadUUID</key><string>6B1E3C2A-9D4F-4C55-8E1A-2F0B7C9D4A11</string>
 <key>PayloadVersion</key><integer>1</integer>
-${Object.entries(cfg).map(([k, v]) => `<key>${k}</key><string>${xml(str(v))}</string>`).join('\n')}
+${Object.entries(cfg).map(([k, v]) => `<key>${k}</key>${typeof v === 'boolean' ? `<${v}/>` : `<string>${xml(str(v))}</string>`}`).join('\n')}
 </dict></array>
 <key>PayloadDisplayName</key><string>${xml(label(ctx))}</string>
 <key>PayloadIdentifier</key><string>io.llmgw.claudedesktop</string>
@@ -253,7 +260,8 @@ ${Object.entries(cfg).map(([k, v]) => `<key>${k}</key><string>${xml(str(v))}</st
         },
       ]
     },
-    unplan: () => claudeDesktopFiles().map((file) => ({ file, transform: () => null })),
+    // Keep llmgw-remove.reg on reset: imported policy values stay in the registry until it is run.
+    unplan: () => claudeDesktopFiles().slice(0, 3).map((file) => ({ file, transform: () => null })),
   },
   {
     id: 'claude-code-ide',
@@ -860,8 +868,9 @@ function detectClaudeDesktop(): string | null {
 }
 function claudeDesktopFiles(): string[] {
   const dir = path.join(stateDir(), 'claude-desktop')
-  return ['llmgw.json', 'llmgw.reg', 'llmgw.mobileconfig'].map((f) => path.join(dir, f))
+  return ['llmgw.json', 'llmgw.reg', 'llmgw.mobileconfig', 'llmgw-remove.reg'].map((f) => path.join(dir, f))
 }
+const CLAUDE_POLICY_KEY = 'HKEY_CURRENT_USER\\SOFTWARE\\Policies\\Claude'
 function kiloFile(): string {
   const dir = H('.config', 'kilo')
   for (const f of ['kilo.jsonc', 'kilo.json']) if (existsSync(path.join(dir, f))) return path.join(dir, f)

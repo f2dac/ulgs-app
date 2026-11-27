@@ -174,6 +174,27 @@ describe('format details', () => {
     expect(y.models[1]).toMatchObject({ provider: 'openai', apiBase: 'https://api.llmgateway.io/v1', apiKey: KEY })
   })
 
+  test('Claude Desktop: 3P config locks out Claude.ai sign-in, reset keeps an undo .reg', () => {
+    const agent = getAgent('claude-desktop')
+    const [json, reg, plist, unreg] = agent.files()
+    expect(applyAgent(agent, getProfile('llmgateway')).status).toBe('applied')
+    const cfg = JSON.parse(readFileSync(json!, 'utf8'))
+    expect(cfg).toMatchObject({ inferenceProvider: 'gateway', inferenceGatewayBaseUrl: 'https://api.llmgateway.io', inferenceGatewayApiKey: KEY, disableDeploymentModeChooser: true })
+    const r = readFileSync(reg!, 'utf8')
+    expect(r).toContain('[HKEY_CURRENT_USER\\SOFTWARE\\Policies\\Claude]')
+    expect(r).toContain('"disableDeploymentModeChooser"=dword:00000001')
+    expect(r).toContain('"inferenceProvider"="gateway"')
+    expect(r).toContain('"inferenceModels"="[\\"')
+    expect(readFileSync(plist!, 'utf8')).toContain('<key>disableDeploymentModeChooser</key><true/>')
+    const u = readFileSync(unreg!, 'utf8')
+    expect(u).toContain('"disableDeploymentModeChooser"=-')
+    expect(u).toContain('"inferenceGatewayApiKey"=-')
+    expect(u).not.toContain(KEY)
+    resetAgent(agent)
+    expect(existsSync(json!) || existsSync(reg!) || existsSync(plist!)).toBe(false)
+    expect(existsSync(unreg!)).toBe(true)
+  })
+
   test('manual agents return steps with the endpoint filled in', () => {
     const r = applyAgent(getAgent('cursor'), getProfile('llmgateway'))
     expect(r.status).toBe('manual')
