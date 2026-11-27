@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+service-account*.json
+*.tgz
+*.log
+scratch
+node_modules
+.next
+tsconfig.tsbuildinfo

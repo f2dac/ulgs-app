@@ -10,3 +10,6 @@ ui-debug.log
 service-account*.json
 *.tgz
 scratch
+
+.vercel
+.env*

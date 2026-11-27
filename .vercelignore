@@ -1,0 +1,14 @@
+# Vercel project ulgs-web builds website/ only (Root Directory = website).
+/*
+!/website
+website/.env
+website/.env.*
+!website/.env.example
+website/service-account*.json
+website/*.tgz
+website/*.log
+website/scratch
+website/node_modules
+website/.next
+website/.vercel
+website/tsconfig.tsbuildinfo

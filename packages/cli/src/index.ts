@@ -51,7 +51,7 @@ Account (switching needs a signed-in ULGS account with a seat on this computer)
   login [--take-over]              Sign in through the browser and claim this computer's seat
   logout                           Free the seat and sign this computer out
   whoami                           Show the signed-in account and its plan
-                                   Website: ULGS_SITE_URL (default http://localhost:3001)
+                                   Website: ULGS_SITE_URL (default https://ulgs-web.vercel.app)
 
 Providers and profiles
   connect <provider> [--key K] [--clear-key] [--base-url U] [--as ID] [--set-active]
