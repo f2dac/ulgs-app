@@ -180,7 +180,9 @@ const TOKENS: { name: string; mark: string; bg: string; fg?: string }[] = [
   { name: "LM Studio", mark: "LM", bg: "#4f46e5" },
 ];
 
-function faceTexture(t: (typeof TOKENS)[number]) {
+export type TokenSpec = { name: string; mark: string; bg: string; fg?: string };
+
+export function faceTexture(t: TokenSpec, shape: "coin" | "tile" = "coin") {
   const S = 256;
   const c = document.createElement("canvas");
   c.width = c.height = S;
@@ -198,7 +200,8 @@ function faceTexture(t: (typeof TOKENS)[number]) {
   g.strokeStyle = "rgba(255,255,255,0.35)";
   g.lineWidth = 5;
   g.beginPath();
-  g.arc(S / 2, S / 2, S * 0.43, 0, Math.PI * 2);
+  if (shape === "tile") g.roundRect(S * 0.08, S * 0.08, S * 0.84, S * 0.84, S * 0.14);
+  else g.arc(S / 2, S / 2, S * 0.43, 0, Math.PI * 2);
   g.stroke();
   // monogram
   const fg = t.fg ?? "#ffffff";
@@ -219,9 +222,11 @@ function faceTexture(t: (typeof TOKENS)[number]) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  // cylinder cap UVs run sideways; turn the face upright
-  tex.center.set(0.5, 0.5);
-  tex.rotation = Math.PI / 2;
+  if (shape === "coin") {
+    // cylinder cap UVs run sideways; turn the face upright
+    tex.center.set(0.5, 0.5);
+    tex.rotation = Math.PI / 2;
+  }
   return tex;
 }
 

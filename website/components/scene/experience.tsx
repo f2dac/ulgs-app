@@ -3,6 +3,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ProviderTokens, Sky } from "./cosmos";
+import { AgentTokens } from "./agents3d";
+import { Critters } from "./critters";
 import { band, story } from "./story";
 
 const AMBER = new THREE.Color("#ffb547");
@@ -401,6 +403,7 @@ function ThemeSync({ theme }: { theme: "dark" | "light" }) {
 }
 
 const providerChaos = scatter(PROVIDERS, 7.5, 7);
+const agentChaos = scatter(AGENTS, 7.5, 19);
 
 export default function Experience({ theme = "dark" }: { theme?: "dark" | "light" }) {
   const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches;
@@ -439,7 +442,8 @@ export default function Experience({ theme = "dark" }: { theme?: "dark" | "light
       <Maze />
       <Core light={theme === "light"} />
       <ProviderTokens chaos={providerChaos} />
-      <Nodes count={AGENTS} kind="agent" />
+      <AgentTokens chaos={agentChaos} />
+      <Critters />
       <AliasRings />
       <Packets count={mobile ? 260 : 700} light={theme === "light"} />
     </Canvas>
