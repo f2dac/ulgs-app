@@ -198,3 +198,60 @@ html:lang(vi) {
 html:is(:lang(th), :lang(ja), :lang(zh), :lang(ko), :lang(hi)) .font-display {
   letter-spacing: -0.01em;
 }
+
+/* ---- ULGS wordmark: flowing gradient, unfolds to the full name on hover ---- */
+.logo-word {
+  background: linear-gradient(90deg, var(--color-amber), var(--color-rose), var(--color-violet), var(--color-teal), var(--color-amber));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: logo-flow 1.4s linear infinite;
+}
+@keyframes logo-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+.logo-part {
+  display: inline-block;
+}
+.logo-rest {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: pre;
+  opacity: 0;
+  transform: translateY(0.35em);
+  transition:
+    max-width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc((3 - var(--i)) * 45ms),
+    opacity 0.3s ease calc((3 - var(--i)) * 45ms),
+    transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) calc((3 - var(--i)) * 45ms);
+}
+.logo-mark {
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (hover: hover) {
+  .logo-host:hover .logo-rest,
+  a:focus-visible .logo-host .logo-rest {
+    max-width: 6em;
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--i) * 60ms);
+  }
+  nav:has(.logo-host:hover) .nav-center,
+  nav:has(a:focus-visible .logo-host) .nav-center {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .logo-host:hover .logo-mark,
+  a:focus-visible .logo-host .logo-mark {
+    transform: rotate(180deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-word {
+    animation: none;
+  }
+}

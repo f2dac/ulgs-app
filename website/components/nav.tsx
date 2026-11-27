@@ -11,16 +11,41 @@ import { LOCALES } from "@/lib/i18n";
 import { cadenceText, planName } from "@/lib/i18n/plan-text";
 import { PLANS, formatUsd } from "@/lib/plans";
 
+const NAME = [
+  ["U", "niversal"],
+  ["L", "LM"],
+  ["G", "ateway"],
+  ["S", "witcher"],
+] as const;
+
+/** ULGS wordmark. On hover the letters unfold into "Universal LLM Gateway Switcher". */
 export function Logo({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-2 font-display font-black tracking-tight ${className}`}>
-      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden>
+    <span className={`logo-host inline-flex items-center gap-2 font-display font-black tracking-tight ${className}`}>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden className="logo-mark shrink-0">
         <circle cx="16" cy="16" r="5" fill="#ffb547" />
         <circle cx="16" cy="16" r="11" fill="none" stroke="#3ef2c8" strokeWidth="1.6" strokeDasharray="3 3.4" />
         <circle cx="27" cy="16" r="2.2" fill="#3ef2c8" />
         <circle cx="5" cy="16" r="2.2" fill="#8b7bff" />
       </svg>
-      ULGS
+      <span className="relative inline-block">
+        <span className="sr-only">ULGS</span>
+        {/* reserves the width of "ULGS" so the header doesn't shift when it unfolds */}
+        <span className="invisible" aria-hidden>
+          ULGS
+        </span>
+        <span className="logo-word absolute left-0 top-0 whitespace-nowrap" aria-hidden>
+          {NAME.map(([head, rest], i) => (
+            <span key={head} className="logo-part" style={{ "--i": i } as React.CSSProperties}>
+              {head}
+              <span className="logo-rest">
+                {rest}
+                {i < NAME.length - 1 ? "\u00a0" : ""}
+              </span>
+            </span>
+          ))}
+        </span>
+      </span>
     </span>
   );
 }
@@ -51,7 +76,7 @@ export function Nav() {
           <Link href="/" className="text-lg" aria-label="ULGS home">
             <Logo />
           </Link>
-          <div className="hidden items-center gap-6 text-sm text-mute lg:flex">
+          <div className="nav-center hidden items-center gap-6 text-sm text-mute transition-opacity duration-300 lg:flex">
             <Link href="/#story" className="hover:text-paper">
               {m.nav.how}
             </Link>
