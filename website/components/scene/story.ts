@@ -6,6 +6,8 @@ export const story = {
   pointer: { x: 0, y: 0 },
   /** Pulse 0..1 set by GSAP on hover of CTAs. */
   pulse: 0,
+  /** 0..1 over the Sign in (07) and Teams (08) chapters that follow the main story. */
+  tail: 0,
 };
 
 /** Chapter boundaries on the 0..1 story timeline. */

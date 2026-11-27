@@ -174,6 +174,7 @@ export function Critters() {
 
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const axis = useMemo(() => new THREE.Vector3(1, 0, 0), []);
+  const spot = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((s) => {
     const p = story.progress;
@@ -189,11 +190,17 @@ export function Critters() {
       const a = (i / count) * Math.PI * 2 + t * 0.22;
       tmp.set(Math.cos(a) * 2.75, Math.sin(t * 0.5 + i * 2) * 0.35, Math.sin(a) * 2.75).applyAxisAngle(axis, 0.42);
       h.position.copy(tmp);
+      // 07 Sign in: the three line up in front of the core and cheer
+      const front = band(story.tail, 0.06, 0.26);
+      if (front > 0) {
+        spot.set((i - 1) * 1.05 + 0.3, -1.25, 2.1);
+        h.position.lerp(spot, front);
+      }
       h.quaternion.copy(camera.quaternion);
       h.scale.setScalar(0.34 * show);
       // hop, sway and a little head turn
       const ph = t * 3 + i * 1.3;
-      const hop = Math.max(0, Math.sin(ph));
+      const hop = Math.max(0, Math.sin(ph)) * (1 + band(story.tail, 0.06, 0.26) * 1.2);
       b.position.y = hop * 0.22;
       b.rotation.set(Math.sin(t * 0.8 + i) * 0.12, Math.sin(t * 0.6 + i * 2.3) * 0.55, Math.sin(ph) * 0.08);
       const l = legs.current[i];

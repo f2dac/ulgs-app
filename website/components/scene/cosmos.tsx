@@ -289,7 +289,7 @@ export function ProviderTokens({ chaos }: { chaos: THREE.Vector3[] }) {
       h.position.y += Math.sin(t * 0.9 + i) * 0.08 * (1 - order) + Math.sin(t + i * 1.7) * 0.05;
       // face the camera, then wobble and now and then flip so the coin reads as solid
       h.quaternion.copy(camera.quaternion);
-      h.scale.setScalar(size);
+      h.scale.setScalar(size * (1 - band(story.tail, 0.05, 0.3) * 0.35));
       const cycle = (t * 0.09 + i * 0.137) % 1;
       const flip = cycle > 0.9 ? ((cycle - 0.9) / 0.1) * Math.PI * 2 : 0;
       c.rotation.set(Math.PI / 2 + Math.sin(t * 0.7 + i) * 0.25, 0, Math.sin(t * 0.5 + i * 2.1) * 0.45 + flip);

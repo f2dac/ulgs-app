@@ -66,6 +66,7 @@ export function AgentTokens({ chaos }: { chaos: THREE.Vector3[] }) {
   );
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const axis = useMemo(() => new THREE.Vector3(1, 0, 0), []);
+  const grid = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((s) => {
     const p = story.progress;
@@ -85,11 +86,20 @@ export function AgentTokens({ chaos }: { chaos: THREE.Vector3[] }) {
       const k = 1 + order * 1.6;
       h.position.set(from.x * k + (tmp.x - from.x * k) * toRing, from.y * k + (tmp.y - from.y * k) * toRing, from.z * k + (tmp.z - from.z * k) * toRing);
       h.position.y += Math.sin(t * 1.1 + i * 1.9) * 0.06;
+      // 08 Teams: line up as a roster wall behind the core
+      const roster = band(story.tail, 0.5, 0.72);
+      if (roster > 0) {
+        const col = i % 7;
+        const row = Math.floor(i / 7);
+        grid.set((col - 3) * 0.95 - 1.2, (1 - row) * 0.95 + 0.3, -2.2);
+        h.position.lerp(grid, roster);
+      }
       h.quaternion.copy(camera.quaternion);
-      h.scale.setScalar(0.2 * show);
+      h.scale.setScalar(0.2 * show * (1 + band(story.tail, 0.5, 0.72) * 0.35));
       const cycle = (t * 0.08 + i * 0.173) % 1;
       const flip = cycle > 0.9 ? ((cycle - 0.9) / 0.1) * Math.PI * 2 : 0;
-      m.rotation.set(Math.sin(t * 0.6 + i) * 0.22, Math.sin(t * 0.45 + i * 2.3) * 0.5 + flip, Math.sin(t * 0.3 + i) * 0.06);
+      const calm = 1 - band(story.tail, 0.5, 0.72) * 0.8;
+      m.rotation.set(Math.sin(t * 0.6 + i) * 0.22 * calm, (Math.sin(t * 0.45 + i * 2.3) * 0.5 + flip) * calm, Math.sin(t * 0.3 + i) * 0.06 * calm);
     }
   });
 

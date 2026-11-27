@@ -93,6 +93,18 @@ function Story() {
         },
       });
 
+      // 07 Sign in + 08 Teams sit after the main story; give the scene its own progress for them
+      ScrollTrigger.create({
+        trigger: "#ch-signin",
+        endTrigger: "#ch-teams",
+        start: "top bottom",
+        end: "bottom center",
+        scrub: true,
+        onUpdate: (self) => {
+          story.tail = self.progress;
+        },
+      });
+
       gsap.to("#hud-bar", {
         scaleY: 1,
         ease: "none",
@@ -223,7 +235,7 @@ function Story() {
           <Agents />
           <Proxy />
         </section>
-        <div className="h-[60vh]" />
+        <div className="h-[15vh]" />
       </div>
 
       <div className="relative z-10">
@@ -506,7 +518,9 @@ function Footer() {
           <Link href="/account" className="hover:text-paper">{m.nav.account}</Link>
           <Link href="/docs/app-api" className="hover:text-paper">{m.footer.api}</Link>
         </nav>
-        <p className="text-xs text-mute">© {new Date().getFullYear()} ULGS</p>
+        <p className="text-xs text-mute" suppressHydrationWarning>
+          © {new Date().getFullYear()} ULGS - Universal LLM Gateway Switcher, A.I. MACHINE CO., LTD.
+        </p>
       </div>
     </footer>
   );

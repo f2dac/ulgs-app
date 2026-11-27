@@ -94,7 +94,7 @@ function Core({ light }: { light: boolean }) {
   useFrame((s, dt) => {
     const p = story.progress;
     const form = band(p, 0.14, 0.3); // gateway forms out of the maze
-    const energy = 0.25 + band(p, 0.62, 0.86) * 0.75 + story.pulse * 0.6;
+    const energy = 0.25 + band(p, 0.62, 0.86) * 0.75 + story.pulse * 0.6 + band(story.tail, 0.08, 0.3) * 0.5;
     uniforms.uTime.value += dt;
     uniforms.uEnergy.value = THREE.MathUtils.lerp(uniforms.uEnergy.value, energy, 0.08);
     const scale = 0.15 + form * 0.85;
@@ -343,6 +343,41 @@ function Dust({ count }: { count: number }) {
   );
 }
 
+/* ---------------------------------------------------------------- 07 handshake pulses / 08 team rings */
+
+function Pulses() {
+  const { camera } = useThree();
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const c = useMemo(() => new THREE.Color(), []);
+  useFrame((s) => {
+    const tl = story.tail;
+    const on = band(tl, 0.08, 0.25);
+    const team = band(tl, 0.45, 0.65);
+    const t = s.clock.elapsedTime;
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      m.visible = on > 0.01;
+      if (!m.visible) return;
+      const k = (t * 0.55 + i / 3) % 1;
+      m.quaternion.copy(camera.quaternion);
+      m.scale.setScalar(1.3 + k * 3.2);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.opacity = on * (1 - k) * 0.7;
+      mat.color.copy(c.copy(TEAL).lerp(VIOLET, team));
+    });
+  });
+  return (
+    <group>
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} ref={(el) => void (refs.current[i] = el)}>
+          <torusGeometry args={[1, 0.018, 8, 128]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /* ---------------------------------------------------------------- camera rig */
 
 const KEYS: { at: number; pos: [number, number, number]; look: [number, number, number] }[] = [
@@ -371,6 +406,16 @@ function Rig() {
     const t = band(p, k0.at, k1.at);
     target.lerpVectors(a.set(...k0.pos), b.set(...k1.pos), t);
     look.lerpVectors(a.set(...k0.look), b.set(...k1.look), t);
+    // 07 Sign in / 08 Teams: frame the core beside each text card
+    const tl = story.tail;
+    if (tl > 0) {
+      const s1 = band(tl, 0.0, 0.25);
+      const s2 = band(tl, 0.45, 0.7);
+      // on narrow screens the card covers the width, so keep the core centred
+      const side = (camera as THREE.PerspectiveCamera).aspect < 1 ? 0 : 1;
+      target.lerp(a.set(-1.2 * side, 1.2, side ? 9 : 11).lerp(b.set(1.6 * side, 3, 12), s2), s1 + (1 - s1) * s2);
+      look.lerp(a.set(-2.4 * side, 0, 0).lerp(b.set(2.6 * side, 0.3, -0.8), s2), s1 + (1 - s1) * s2);
+    }
     target.x += story.pointer.x * 0.9;
     target.y += story.pointer.y * 0.6;
     camera.position.lerp(target, 0.06);
@@ -444,6 +489,7 @@ export default function Experience({ theme = "dark" }: { theme?: "dark" | "light
       <ProviderTokens chaos={providerChaos} />
       <AgentTokens chaos={agentChaos} />
       <Critters />
+      <Pulses />
       <AliasRings />
       <Packets count={mobile ? 260 : 700} light={theme === "light"} />
     </Canvas>
