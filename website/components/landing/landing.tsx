@@ -11,6 +11,7 @@ import { useI18n } from "../i18n";
 import { useTheme } from "../theme";
 import { story } from "../scene/story";
 import { AGENTS, ALIASES, PROVIDERS } from "./data";
+import { Meteors } from "./meteors";
 import { Pricing } from "./pricing";
 import { Logo } from "../nav";
 
@@ -67,7 +68,8 @@ export function Landing() {
       <div className="fixed inset-0 z-0" aria-hidden>
         <Experience theme={theme} />
         <div id="scene-veil" className="pointer-events-none absolute inset-0 bg-ink opacity-0" />
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,var(--color-ink)_100%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,color-mix(in_srgb,var(--color-ink)_75%,transparent)_100%)]" />
+        <Meteors light={theme === "light"} />
       </div>
       <Story key={locale} />
     </>
