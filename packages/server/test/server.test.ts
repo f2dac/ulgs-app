@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { projectSettingsPath, readSettings, saveProfile } from '@llmgw/core'
@@ -82,10 +82,28 @@ describe('server', () => {
   let server: ReturnType<typeof startServer>
   let base: string
   let seen: any
+  let site: ReturnType<typeof Bun.serve>
+  const prevSite = process.env.ULGS_SITE_URL
 
   beforeAll(() => {
     root = mkdtempSync(path.join(tmpdir(), 'llmgw-srv-'))
     process.env.LLMGW_FAKE_HOME = path.join(root, 'home')
+    // Fake ULGS website: this computer is already signed in and gets a seat.
+    const grant = {
+      entitlement: { tier: 'personal', maxActiveClients: 1, via: null, trial: { startedAt: null, endsAt: null, active: false, used: true } },
+      lease: { token: 'lease', expiresAt: new Date(Date.now() + 900_000).toISOString() },
+      heartbeatSeconds: 300,
+    }
+    site = Bun.serve({
+      port: 0,
+      fetch(req) {
+        if (req.headers.get('authorization') !== 'Bearer ulgs_s_test') return Response.json({ code: 'SESSION_ENDED', error: 'Signed out' }, { status: 401 })
+        return Response.json({ ...grant, user: { email: 'test@example.com', name: null } })
+      },
+    })
+    process.env.ULGS_SITE_URL = `http://127.0.0.1:${site.port}`
+    mkdirSync(path.join(root, 'home', '.llmgw'), { recursive: true })
+    writeFileSync(path.join(root, 'home', '.llmgw', 'account.json'), JSON.stringify({ deviceId: 'dev-test', sessionToken: 'ulgs_s_test' }))
     upstream = Bun.serve({
       port: 0,
       async fetch(req) {
@@ -110,12 +128,25 @@ describe('server', () => {
   afterAll(() => {
     server.stop(true)
     upstream.stop(true)
+    site.stop(true)
     rmSync(root, { recursive: true, force: true })
     delete process.env.LLMGW_FAKE_HOME
+    if (prevSite === undefined) delete process.env.ULGS_SITE_URL
+    else process.env.ULGS_SITE_URL = prevSite
   })
 
   const post = (p: string, body: unknown, headers: Record<string, string> = {}) =>
     fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+
+  test('switching needs a seat; a saved session claims one', async () => {
+    const blocked = await post('/api/switch', { profileId: 'local', targetIds: ['user'] })
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toMatchObject({ code: 'NOT_ACTIVATED' })
+    expect((await post('/api/switch', { profileId: 'local', targetIds: ['user'], dryRun: true })).status).toBe(200)
+    const acct = (await (await fetch(`${base}/api/account`)).json()) as any
+    expect(acct).toMatchObject({ phase: 'active', user: { email: 'test@example.com' }, entitlement: { tier: 'personal' } })
+    expect(JSON.stringify(acct)).not.toContain('ulgs_s_test')
+  })
 
   test('health, providers, test-connection', async () => {
     expect(await (await fetch(`${base}/health`)).json()).toMatchObject({ ok: true })

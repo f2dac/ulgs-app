@@ -1,13 +1,14 @@
 "use client";
 import { Bot, FolderGit2, Network, Settings, Shuffle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { SignInScreen, tierLabel } from "@/components/account";
 import { AgentsPage } from "@/components/agents";
 import { MappingPage } from "@/components/mapping";
 import { ProvidersPage } from "@/components/providers";
 import { SettingsPage } from "@/components/settings";
 import { TargetsPage } from "@/components/targets";
 import { Badge } from "@/components/ui/badge";
-import { api, apiBase } from "@/lib/api";
+import { api, apiBase, type AccountView } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -36,6 +37,21 @@ export default function Home() {
     return () => clearInterval(t);
   }, [ping]);
 
+  // Account: poll fast while signing in, slower once active so a lost seat brings back the Sign in screen.
+  const [account, setAccount] = useState<AccountView | null>(null);
+  const loadAccount = useCallback(() => {
+    api<AccountView>("/api/account")
+      .then(setAccount)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!online) return;
+    loadAccount();
+    const t = setInterval(loadAccount, account?.phase === "active" ? 10000 : 2000);
+    return () => clearInterval(t);
+  }, [online, loadAccount, account?.phase]);
+  const signedIn = account?.phase === "active";
+
   return (
     <div className="flex h-full">
       <aside className="flex w-56 shrink-0 flex-col border-r bg-sidebar">
@@ -47,11 +63,13 @@ export default function Home() {
           {TABS.map((t) => (
             <button
               key={t.id}
+              disabled={!signedIn}
               onClick={() => setTab(t.id)}
               aria-current={tab === t.id ? "page" : undefined}
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors",
                 tab === t.id ? "bg-accent font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                !signedIn && "pointer-events-none opacity-50",
               )}
             >
               <t.icon className="size-4" />
@@ -60,6 +78,12 @@ export default function Home() {
           ))}
         </nav>
         <div className="border-t p-4">
+          {signedIn && (
+            <div className="mb-3 min-w-0">
+              <div className="truncate text-xs font-medium">{account.user?.email}</div>
+              <div className="text-[11px] text-muted-foreground">{tierLabel(account.entitlement)}</div>
+            </div>
+          )}
           <Badge tone={online ? "success" : online === false ? "danger" : "neutral"} dot>
             {online ? "Server and proxy running" : online === false ? "Server offline" : "Connecting…"}
           </Badge>
@@ -75,13 +99,15 @@ export default function Home() {
                 Start it in a terminal with <code className="rounded bg-muted px-1.5 py-0.5 font-mono">llmgw serve</code>. This page reconnects by itself.
               </p>
             </div>
+          ) : !signedIn ? (
+            <SignInScreen account={account ?? { phase: "loading", siteUrl: "", plansUrl: "" }} onChange={setAccount} />
           ) : (
             <>
               {tab === "providers" && <ProvidersPage />}
               {tab === "agents" && <AgentsPage />}
               {tab === "mapping" && <MappingPage />}
               {tab === "targets" && <TargetsPage />}
-              {tab === "settings" && <SettingsPage />}
+              {tab === "settings" && <SettingsPage account={account} onAccountChange={setAccount} />}
             </>
           )}
         </div>

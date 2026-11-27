@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { spawn } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import {
   DEFAULT_PORT,
@@ -30,6 +31,13 @@ import {
   secretBackend,
   testConnection,
   testProfile,
+  NEEDS_PLAN_CODES,
+  SIGNED_OUT_CODES,
+  createAccountClient,
+  plansUrl,
+  siteUrl,
+  type Entitlement,
+  type Failure,
   type ModelMap,
   type SwitchResult,
   type Target,
@@ -38,6 +46,12 @@ import {
 const HELP = `llmgw — switch Claude Code between LLM gateways
 
 Usage: llmgw <command> [options]
+
+Account (switching needs a signed-in ULGS account with a seat on this computer)
+  login [--take-over]              Sign in through the browser and claim this computer's seat
+  logout                           Free the seat and sign this computer out
+  whoami                           Show the signed-in account and its plan
+                                   Website: ULGS_SITE_URL (default http://localhost:3001)
 
 Providers and profiles
   connect <provider> [--key K] [--clear-key] [--base-url U] [--as ID] [--set-active]
@@ -109,6 +123,7 @@ const { values: f, positionals } = parseArgs({
     agents: { type: 'string' },
     port: { type: 'string' },
     json: { type: 'boolean' },
+    'take-over': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 })
@@ -179,12 +194,83 @@ function report(results: SwitchResult[], title: string): void {
 
 const opts = () => ({ dryRun: Boolean(f['dry-run']), shared: Boolean(f.shared), port: Number(str(f.port)) || DEFAULT_PORT })
 
-function applyIfAsked(profileId: string, rest: string[] = []): void {
+// ---------- ULGS account ----------
+const account = createAccountClient()
+
+class AccountError extends Error {
+  constructor(public readonly f: Failure) {
+    super(accountMessage(f))
+  }
+}
+
+function accountMessage(f: Failure): string {
+  if (SIGNED_OUT_CODES.has(f.code)) return `${f.message}. Sign in with: llmgw login`
+  if (NEEDS_PLAN_CODES.has(f.code)) return `${f.message}. See plans: ${plansUrl()}`
+  if (f.code === 'SEAT_IN_USE') {
+    const other = f.seats?.[0]
+    return `${f.message}${other ? ` (${other.name}, ${other.platform})` : ''}. Move the seat here with --take-over`
+  }
+  if (f.code === 'OFFLINE') return `Cannot reach ${siteUrl()}: ${f.message}`
+  return `${f.message} (${f.code})`
+}
+
+async function ask(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY || json) return false
+  const { createInterface } = await import('node:readline/promises')
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  const a = await rl.question(question)
+  rl.close()
+  return /^y(es)?$/i.test(a.trim())
+}
+
+function openBrowser(url: string): void {
+  const [cmd, args] =
+    process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]
+  try {
+    spawn(cmd, args as string[], { stdio: 'ignore', detached: true }).unref()
+  } catch {}
+}
+
+function planLabel(e?: Entitlement): string {
+  if (!e) return dim('unknown')
+  if (e.tier === 'trial') return `trial${e.trial.endsAt ? ` until ${new Date(e.trial.endsAt).toLocaleString()}` : ''}`
+  const seats = e.maxActiveClients === null ? 'unlimited computers' : `${e.maxActiveClients} computer${e.maxActiveClients === 1 ? '' : 's'}`
+  return `${e.tier} (${seats})${e.via && !e.via.own && e.via.ownerEmail ? dim(` via ${e.via.ownerEmail}`) : ''}`
+}
+
+/** Claim this computer's seat; asks before taking it from another computer. Throws AccountError. */
+async function claimSeat(): Promise<Entitlement> {
+  let r = await account.activate({ takeOver: Boolean(f['take-over']) })
+  if (!r.ok && r.code === 'SEAT_IN_USE') {
+    const other = r.seats?.[0]
+    const where = other ? `${other.name} (${other.platform})` : 'another computer'
+    if (await ask(`${yellow('!')} Your account is in use on ${where}. Take over the seat here? [y/N] `)) r = await account.activate({ takeOver: true })
+  }
+  if (!r.ok) {
+    if (r.code === 'OFFLINE' && (await account.hasValidLease())) {
+      if (!json) console.error(dim(`  offline: using the seat lease saved earlier`))
+      return (await account.cached()).entitlement!
+    }
+    throw new AccountError(r)
+  }
+  if (r.trialStarted && !json) console.log(green(`✔ Your 3-day free trial has started`))
+  return r.entitlement
+}
+
+/** Switching commands run only with a seat. Dry runs change nothing, so they skip the check. */
+async function requireSeat(): Promise<void> {
+  if (f['dry-run']) return
+  if (!(await account.isSignedIn())) throw new Error('Sign in to ULGS first: llmgw login')
+  await claimSeat()
+}
+
+async function applyIfAsked(profileId: string, rest: string[] = []): Promise<void> {
   const targets = pickTargets(rest)
   if (!targets.length) {
     if (!json) console.log(dim(`  Saved to the profile only. Apply it with: llmgw switch ${profileId} --targets all`))
     return
   }
+  await requireSeat()
   report(applyProfile(getProfile(profileId), targets, opts()), `Switch to ${getProfile(profileId).name}`)
 }
 
@@ -193,6 +279,49 @@ async function main(): Promise<void> {
   if (!cmd || f.help || cmd === 'help') return void console.log(HELP)
 
   switch (cmd) {
+    case 'login': {
+      if (!(await account.isSignedIn())) {
+        const r = await account.signIn({
+          openUrl: (url) => openBrowser(url),
+          onCode: (code, url) => {
+            if (json) return
+            console.log(`Opening ${bold(url)}`)
+            console.log(`Check that the browser shows this code, then approve: ${bold(code)}`)
+            console.log(dim('  Waiting for approval… (Ctrl+C to cancel)'))
+          },
+        })
+        if (!r.ok) throw new AccountError(r)
+        if (!json) console.log(`${green('✔')} Signed in as ${bold(r.user.email ?? r.user.name ?? 'your account')}`)
+      }
+      const entitlement = await claimSeat()
+      const { user } = await account.cached()
+      out({ user, entitlement }, () => console.log(`${green('✔')} This computer holds a seat · plan: ${planLabel(entitlement)}`))
+      break
+    }
+    case 'logout': {
+      const was = (await account.cached()).user
+      await account.signOut()
+      out({ signedOut: true }, () => console.log(was ? `${green('✔')} Signed out ${was.email ?? ''} and freed this computer's seat` : 'Not signed in.'))
+      break
+    }
+    case 'whoami': {
+      if (!(await account.isSignedIn())) {
+        out({ user: null }, () => console.log(`Not signed in. Run: ${bold('llmgw login')}`))
+        process.exitCode = 1
+        break
+      }
+      const r = await account.me()
+      if (!r.ok) throw new AccountError(r)
+      const { deviceId } = await account.cached()
+      out({ user: r.user, entitlement: r.entitlement, deviceId, site: siteUrl() }, () => {
+        console.log(`${bold(r.user.email ?? r.user.name ?? 'Signed in')}${r.user.name && r.user.email ? dim(`  ${r.user.name}`) : ''}`)
+        console.log(`  plan:   ${planLabel(r.entitlement)}`)
+        if (r.entitlement.tier === 'none') console.log(`  ${yellow(`No active plan. See plans: ${plansUrl()}`)}`)
+        console.log(dim(`  device: ${deviceId}`))
+        console.log(dim(`  site:   ${siteUrl()}`))
+      })
+      break
+    }
     case 'connect': {
       const providerId = rest[0]
       if (!providerId) throw new Error('Usage: llmgw connect <provider> [--key K] [--base-url U]')
@@ -212,7 +341,7 @@ async function main(): Promise<void> {
         if (test) printTest(test)
       })
       if (f['set-active'] && !f.global && !f.project && !f.targets) f.global = true
-      applyIfAsked(profile.id, [])
+      await applyIfAsked(profile.id, [])
       break
     }
     case 'test': {
@@ -240,7 +369,7 @@ async function main(): Promise<void> {
           (['opus', 'sonnet', 'haiku', 'fable', 'smallFast'] as const).map((a) => [`  ${a}`, profile.models[a] ?? dim('(Claude default)')]),
         )
       })
-      applyIfAsked(id, [])
+      await applyIfAsked(id, [])
       break
     }
     case 'models': {
@@ -256,7 +385,7 @@ async function main(): Promise<void> {
         console.log(bold(`${profile.availableModels.length} models in the picker for ${profile.name}`))
         for (const m of profile.availableModels) console.log(`  ${m}`)
       })
-      if (sub === 'add' || sub === 'remove') applyIfAsked(id, [])
+      if (sub === 'add' || sub === 'remove') await applyIfAsked(id, [])
       break
     }
     case 'profiles': {
@@ -296,6 +425,7 @@ async function main(): Promise<void> {
       const profile = getProfile(id)
       const targets = pickTargets(rest.slice(1))
       if (!targets.length) throw new Error('Name where to switch: --targets all, --targets id,id, --global, or --project [dir]')
+      await requireSeat()
       report(applyProfile(profile, targets, opts()), `${f['dry-run'] ? 'Dry run: switch' : 'Switch'} ${targets.length} target(s) to ${profile.name}`)
       if (!json && !f['dry-run'] && getProvider(profile.provider).transport === 'proxy') {
         console.log(yellow(`\n  This profile runs through the local proxy. Keep it running: llmgw serve`))
@@ -316,6 +446,8 @@ async function main(): Promise<void> {
     case 'select': {
       const id = rest[0]
       if (!id) throw new Error('Usage: llmgw select <profile> [--agents a,b]')
+      getProfile(id)
+      await requireSeat()
       const res = selectProfile(getProfile(id), { dryRun: Boolean(f['dry-run']), port: Number(str(f.port)) || DEFAULT_PORT, agents: str(f.agents)?.split(',').map((x) => x.trim()).filter(Boolean) })
       out(res, () => {
         console.log(bold(`${f['dry-run'] ? 'Dry run: ' : ''}Active provider → ${getProfile(id).name}`))
@@ -345,6 +477,7 @@ async function main(): Promise<void> {
         const agent = getAgent(ids[0] ?? '')
         const profileId = str(f.profile) ?? getActiveProfileId()
         if (sub === 'apply' && !profileId) throw new Error('Name a profile with --profile, or run llmgw select <profile> first')
+        if (sub === 'apply') await requireSeat()
         const r = sub === 'apply' ? applyAgent(agent, getProfile(profileId!), { dryRun: Boolean(f['dry-run']), port: Number(str(f.port)) || DEFAULT_PORT }) : resetAgent(agent, { dryRun: Boolean(f['dry-run']) })
         out(r, () => printAgentResults([r]))
         if (r.status === 'error') process.exitCode = 1

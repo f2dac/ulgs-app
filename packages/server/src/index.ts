@@ -32,6 +32,7 @@ import {
   testProfile,
   type Profile,
 } from '@llmgw/core'
+import { activateAccount, cancelSignIn, getAccount, seatActive, signOutAccount, startSignIn } from './account.ts'
 import { listJobs, readJob, startInstall } from './jobs.ts'
 import { anthropicError, cleanModel, convertStream, estimateTokens, toAnthropicResponse, toOpenAIRequest } from './translate.ts'
 
@@ -43,6 +44,12 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
 
 const fail = (e: unknown, status = 400) => json({ error: (e as Error).message }, status)
+
+/** Switching needs a signed-in account holding a seat on this computer. Dry runs stay open. */
+const needSeat = (body: unknown) =>
+  seatActive() || ((body ?? {}) as Json).dryRun
+    ? undefined
+    : json({ error: 'Sign in to ULGS on this computer to switch providers', code: 'NOT_ACTIVATED' }, 403)
 
 function upstreamKey(profile: Profile, req: Request): string | undefined {
   const saved = resolveApiKey(profile).key
@@ -86,6 +93,13 @@ export function createApp() {
   return (
     new Elysia()
       .get('/health', () => ({ ok: true, name: 'llmgw', version: '2.1.0' }))
+
+      // ---------- ULGS account (browser sign-in, seat) ----------
+      .get('/api/account', () => getAccount())
+      .post('/api/account/signin', () => startSignIn())
+      .post('/api/account/cancel', () => cancelSignIn())
+      .post('/api/account/activate', ({ body }) => activateAccount(Boolean(((body ?? {}) as Json).takeOver)))
+      .post('/api/account/signout', () => signOutAccount())
 
       // ---------- providers and profiles ----------
       .get('/api/providers', () => {
@@ -158,6 +172,8 @@ export function createApp() {
 
       // ---------- active provider and agents ----------
       .post('/api/select', ({ body }) => {
+        const blocked = needSeat(body)
+        if (blocked) return blocked
         try {
           const b = (body ?? {}) as Json
           const profile = getProfile(String(b.profileId))
@@ -179,6 +195,8 @@ export function createApp() {
         }
       })
       .post('/api/agents/:id/apply', ({ params, body }) => {
+        const blocked = needSeat(body)
+        if (blocked) return blocked
         try {
           const b = (body ?? {}) as Json
           const id = String(b.profileId ?? getActiveProfileId() ?? '')
@@ -229,6 +247,8 @@ export function createApp() {
       })
       .delete('/api/targets/:id', ({ params }) => ({ removed: removeTargets([params.id]) }))
       .post('/api/switch', ({ body }) => {
+        const blocked = needSeat(body)
+        if (blocked) return blocked
         try {
           const b = (body ?? {}) as Json
           const targets = resolveTargets((b.targetIds ?? []) as string[])

@@ -140,6 +140,13 @@ function createWindow() {
   win.loadURL(app.isPackaged || !devUrl ? 'app://ui/' : devUrl)
 }
 
+// Browser sign-in and "See plans" open the default browser. Only web pages, never file: or other schemes.
+ipcMain.handle('open-external', async (_e, url) => {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false
+  await shell.openExternal(url)
+  return true
+})
+
 ipcMain.handle('pick-folders', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender)
   const res = await dialog.showOpenDialog(win, {

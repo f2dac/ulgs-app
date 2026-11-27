@@ -5,4 +5,5 @@ contextBridge.exposeInMainWorld('llmgw', {
   pickFolders: () => ipcRenderer.invoke('pick-folders'),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
 })

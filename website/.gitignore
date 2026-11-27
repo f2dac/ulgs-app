@@ -1,0 +1,12 @@
+node_modules
+.next
+.env*.local
+.env
+*.log
+.vercel
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+service-account*.json
+*.tgz
+scratch

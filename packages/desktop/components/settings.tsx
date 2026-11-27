@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import type { AppSettings } from "@/lib/api";
+import { AccountCard } from "@/components/account";
+import type { AccountView, AppSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const THEMES = [
@@ -19,7 +20,7 @@ const TOGGLES: { key: keyof Omit<AppSettings, "theme">; label: string; hint: str
   { key: "closeToTray", label: "Close to tray", hint: "Closing the window keeps the app and its proxy running in the tray. Quit from the tray menu." },
 ];
 
-export function SettingsPage() {
+export function SettingsPage({ account, onAccountChange }: { account: AccountView | null; onAccountChange: (a: AccountView) => void }) {
   const bridge = typeof window !== "undefined" ? window.llmgw : undefined;
   const [s, setS] = useState<AppSettings | null>(null);
 
@@ -36,6 +37,9 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="How the app looks and behaves on this computer." />
+      <div className="mb-4">
+        <AccountCard account={account} onChange={onAccountChange} />
+      </div>
       {!bridge?.getSettings ? (
         <p className="text-[13px] text-muted-foreground">Settings are available in the desktop app.</p>
       ) : (

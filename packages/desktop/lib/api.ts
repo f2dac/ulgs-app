@@ -3,6 +3,36 @@ export interface Bridge {
   pickFolders?: () => Promise<string[]>;
   getSettings?: () => Promise<AppSettings>;
   setSettings?: (patch: Partial<AppSettings>) => Promise<AppSettings>;
+  /** shell.openExternal in the desktop app. */
+  openExternal?: (url: string) => Promise<boolean>;
+}
+
+/** Open a web page in the default browser (shell.openExternal in the desktop app). */
+export function openExternal(url: string): void {
+  if (typeof window === "undefined") return;
+  if (window.llmgw?.openExternal) void window.llmgw.openExternal(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+export interface Entitlement {
+  tier: "enterprise" | "personal" | "trial" | "none";
+  maxActiveClients: number | null;
+  via: { planId: string; ownerEmail: string | null; own: boolean } | null;
+  trial: { startedAt: string | null; endsAt: string | null; active: boolean; used: boolean };
+}
+
+export interface AccountView {
+  phase: "loading" | "signed-out" | "signing-in" | "seat-in-use" | "needs-plan" | "active" | "error";
+  user?: { email: string | null; name: string | null };
+  entitlement?: Entitlement;
+  code?: string;
+  message?: string;
+  seats?: { deviceId: string; name: string; platform: string; lastSeen: string }[];
+  userCode?: string;
+  verifyUrl?: string;
+  offline?: boolean;
+  siteUrl: string;
+  plansUrl: string;
 }
 
 export interface AppSettings {
