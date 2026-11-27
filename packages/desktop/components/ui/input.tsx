@@ -17,7 +17,7 @@ export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLS
   return (
     <select
       className={cn(
-        "h-9 rounded-md border border-input bg-card px-3 pr-8 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+        "h-9 rounded-md border border-input bg-card px-3 pr-8 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&>option]:bg-card [&>option]:text-foreground",
         className,
       )}
       {...props}

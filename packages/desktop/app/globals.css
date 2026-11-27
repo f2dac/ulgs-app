@@ -92,3 +92,8 @@ body {
 .no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Native controls (select menus, scrollbars) follow the app theme. */
+:root {
+  color-scheme: light dark;
+}

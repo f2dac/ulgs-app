@@ -1,157 +1,95 @@
-Here is a comprehensive `README.md` for the **LLM Gateway Switcher** project. It is written in English, formatted for GitHub, and includes all the architectural decisions, features, and tech stack we discussed.
+# LLM Gateway Switcher
+
+[![Bun](https://img.shields.io/badge/Bun-1.4.5-black)](https://bun.sh)
+[![Electron](https://img.shields.io/badge/Electron-45.5.0-blue)](https://www.electronjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black)](https://nextjs.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3.5-38B2AC)](https://tailwindcss.com/)
+
+**Version 2.1.0** · by **A.I. MACHINE CO., LTD.**
+
+Point Claude Code, Claude Desktop and 19 other coding agents at any LLM provider (LLMGateway, DeepSeek, Kimi, GLM, Qwen, OpenAI, Gemini, OpenRouter, local Ollama or LM Studio) from one desktop app or CLI. No hand-editing of `settings.json`, `config.toml` or environment variables.
 
 ---
 
-# 🚀 LLM Gateway Switcher
+## Features
 
-[![Bun](https://img.shields.io/badge/Bun-1.4.2-black)](https://bun.sh)
-[![Electron](https://img.shields.io/badge/Electron-45.2.1-blue)](https://www.electronjs.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.5-black)](https://nextjs.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-4.3.5-38B2AC)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+- **22 providers.** Gateways (LLMGateway), Anthropic-compatible APIs (Z.AI GLM, DeepSeek, Qwen, MiniMax, Kimi/Moonshot, Kimi Code), OpenAI-compatible APIs through the built-in proxy (OpenAI, Gemini, OpenRouter, NVIDIA, Groq, Cerebras, xAI, Mistral, Together, Fireworks, Atlas Cloud, any `/v1/chat/completions` endpoint), local models (Ollama, LM Studio) and stock Anthropic. Each card links to the provider's own API key page.
+- **API keys saved in the app.** Paste a key and press Save. Keys are encrypted with AES-256-GCM, and on Windows the master key is protected by DPAPI for your account. Nothing goes into git. Environment variables such as `LLMGW_API_KEY` still work as a fallback.
+- **Test Connection.** Checks the key and the endpoint, shows latency and how many models are available.
+- **Select the active provider.** One click switches every agent you turned on.
+- **21 coding agents** (Agents page): Claude Code (CLI and VS Code/JetBrains), Claude Desktop, Codex, Gemini CLI, Qwen Code, OpenCode, Kilo Code, Crush, Aider, Goose, Continue, Cline, Zed, GitHub Copilot Chat, Factory Droid, Kimi Code, Mistral Vibe, pi, Cursor and OpenHands. Each one shows whether it is installed and where its config lives on Windows and macOS, and has Apply and Reset buttons. Agents that aren't installed have an **Install** button that runs the vendor's official command and shows a live log. Full table: [docs/agents.md](docs/agents.md).
+- **Safe edits.** Only the keys the app manages are changed. The original file is backed up as `<file>.llmgw.bak`, and Reset puts back the values that were replaced.
+- **Model Mapping.** Map Opus, Sonnet, Haiku, Fable and Small/Fast to any model, and choose which models appear in Claude Code's `/model` picker.
+- **Targets.** Switch many project folders at once (`.claude/settings.local.json`), with a dry-run preview.
+- **Settings.** Dark, Light or System appearance, Run on startup, Always on top, Close to tray.
 
-**LLM Gateway Switcher** is a powerful GUI (Electron) and CLI (Bun) tool designed to seamlessly manage Claude Code's connections with alternative LLM providers (LLMGateway, OpenAI-Compatible Endpoints, Local LLMs). 
+## Download and install
 
-Stop manually editing `settings.json` files. Switch your Claude Code backend to Kimi, Gemini, GLM, DeepSeek, or local models via Ollama in seconds—without writing a single line of JSON.
+Installers are built by GitHub Actions ([Build installers](.github/workflows/release.yml)). Download them from the run's **Artifacts**.
 
----
+| OS | File | Notes |
+| :--- | :--- | :--- |
+| Windows 10/11 (x64) | `LLM-Gateway-Switcher-2.1.0-win-x64.exe` | Wizard: accept the license, choose Express or Custom (pick a folder), Install, then Finish with "Run". Installs per user with no admin rights. Uninstall from Settings → Apps; it removes the app, shortcuts and its entry, and asks before deleting your saved profiles and keys. |
+| macOS Apple chip | `LLM-Gateway-Switcher-2.1.0-mac-arm64.dmg` | Drag to Applications. Not signed yet: the first time, right-click the app → Open. |
+| macOS Intel | `LLM-Gateway-Switcher-2.1.0-mac-x64.dmg` | Same as above. |
 
-## ✨ Key Features
+Silent install on Windows: `LLM-Gateway-Switcher-2.1.0-win-x64.exe /S`. Silent uninstall: `"Uninstall LLM Gateway Switcher.exe" /S` (add `/PURGE` to also delete `~/.llmgw`).
 
-*   **🎨 BAGIDEA-Style UI:** A clean, card-based "Office Connects" menu to visually manage your providers (LLMGateway, OpenAI-Compatible, Anthropic Default, Local LLM).
-*   **🧪 Easy Test Connection:** A dedicated test button that pings the endpoint, validates your API key, measures latency, and fetches available models *before* you apply any changes.
-*   **🎯 Model Picker Curation:** Select exactly which models you want to appear in Claude Code's `/model` menu. You can curate your list visually before hitting "Switch."
-*   **🔌 OpenAI-Compatible Support:** Connect to custom endpoints like Ollama, LM Studio, or vLLM (`http://localhost:11434/v1`) alongside official gateways.
-*   **⚡ Blazing Fast CLI:** Built on Bun and ElysiaJS, the CLI executes in milliseconds, making it perfect for automated scripts and CI/CD.
-*   **🛡️ Safe Storage & Non-Destructive:** API keys are stored securely in OS-native keychains (via Electron `safeStorage`). Existing `settings.json` properties are always preserved.
+## Quick start (desktop app)
 
----
+1. **Providers**: press **Get an API key** on a card, then **Connect**, paste the key, **Test Connection**, **Save**.
+2. **Agents**: turn on the agents that should follow the provider. Claude Code is on by default.
+3. **Providers**: press **Select** on the provider you want to use. Every agent that is on switches to it.
+4. Restart the agent (for example start a new `claude` session).
 
-## 🛠️ Tech Stack
+Claude Desktop does not read Claude Code's settings. For it, Apply creates a gateway config in `~/.llmgw/claude-desktop/` (`.json`, `.reg`, `.mobileconfig`). Import it in Claude Desktop under Help → Troubleshooting → Enable Developer Mode → Developer → Configure Third-Party Inference.
 
-This project uses the absolute latest LTS and stable releases (as of late 2026):
+## CLI
 
-*   **Runtime:** Bun `v1.4.2`
-*   **Backend API:** ElysiaJS `v1.4.31`
-*   **Desktop Shell:** Electron `v45.2.1`
-*   **Frontend:** Next.js `v16.4.5` (App Router) & React `v19.3.1`
-*   **UI Components:** shadcn/ui `v4.20.0` (Base UI)
-*   **Styling:** Tailwind CSS `v4.3.5` (CSS-first config)
-*   **Language:** TypeScript `v7.0` (Go-native)
-
----
-
-## 📦 Installation
-
-### 1. CLI Tool (For Developers)
-Install the CLI globally using Bun:
 ```bash
-bun install -g llm-gateway-switcher
+llmgw connect llmgateway --key llmgtwy_...   # save a provider (key stored encrypted)
+llmgw test llmgateway                        # check key and endpoint
+llmgw map --profile llmgateway --opus kimi-k3.1-pro --sonnet glm-5.3 --haiku deepseek-v4.1-flash-1017
+llmgw agents                                 # 21 agents, installed or not, config paths
+llmgw agents enable codex aider              # choose which agents follow the active provider
+llmgw select llmgateway                      # make it active: every enabled agent switches
+llmgw agents install codex                   # run the official install command
+llmgw agents reset aider                     # remove what llmgw wrote
+llmgw switch llmgateway --targets all        # switch registered project folders
+llmgw serve                                  # API + Anthropic↔OpenAI proxy on 127.0.0.1:3456
 ```
 
-### 2. Desktop App (For GUI Users)
-Download the latest `.dmg` (macOS) or `.exe` (Windows) from the [Releases](https://github.com/yourusername/llm-gateway-switcher/releases) page.
+On LLMGateway coding plans, use the canonical model ids (`kimi-k3.1-pro`). Provider-prefixed ids such as `alibaba/kimi-k3.1-pro:ap-tokyo` are rejected.
 
----
+## Where things are stored
 
-## 🚀 Quick Start
-
-### Using the CLI
-Initialize the configuration interactively:
-```bash
-llmgw init
-```
-
-Connect to **LLMGateway**:
-```bash
-llmgw connect llmgateway --key llmgtwy_YOUR_API_KEY
-```
-
-Connect to a **Local LLM (Ollama)**:
-```bash
-llmgw connect openai-compatible \
-  --base-url http://localhost:11434/v1 \
-  --key ollama \
-  --set-active
-```
-
-Test your connection:
-```bash
-llmgw test
-# Output: ✅ Connection successful! (200 OK, 120ms) - 45 models available.
-```
-
-Map Claude Aliases to alternative models:
-```bash
-llmgw map --opus google/gemini-4-neon \
-          --sonnet glm-5.4[1m] \
-          --haiku deepseek/deepseek-v4.1-flash-1017
-```
-
-### Using the Desktop GUI
-1. Open the app and navigate to the **Providers** tab.
-2. Click **[Configure]** on the **LLMGateway** card.
-3. Paste your API Key and click **[ 🧪 Test Connection ]**.
-4. Once the green `✅ Success!` badge appears, browse the automatically fetched model list.
-5. Check the boxes next to the models you want in Claude Code's `/model` menu.
-6. Map your selected models to **Opus, Sonnet, Haiku, Fable**, and **Small/Fast**.
-7. Click **[ Save & Apply ]**. Restart Claude Code to see your new models!
-
----
-
-## ⚙️ How It Works
-
-LLM Gateway Switcher non-destructively merges your settings into:
-*   **User Level:** `~/.claude/settings.json`
-*   **Project Level:** `<project-root>/.claude/settings.json`
-
-It maps the UI fields directly to Claude Code's environment variables:
-
-| UI Field | JSON Path |
+| What | Where |
 | :--- | :--- |
-| **API Key** | `env.ANTHROPIC_AUTH_TOKEN` |
-| **Base URL** | `env.ANTHROPIC_BASE_URL` |
-| **Opus Model** | `env.ANTHROPIC_DEFAULT_OPUS_MODEL` |
-| **Sonnet Model** | `env.ANTHROPIC_DEFAULT_SONNET_MODEL` |
-| **Haiku Model** | `env.ANTHROPIC_DEFAULT_HAIKU_MODEL` |
-| **Fable Model** | `env.ANTHROPIC_DEFAULT_FABLE_MODEL` |
-| **Small/Fast** | `env.ANTHROPIC_SMALL_FAST_MODEL` |
-| **Menu Models** | `modelPicker.availableModels` (Array) |
+| Profiles, targets, active provider, agent switches | `~/.llmgw/` (`profiles.json`, `targets.json`, `active.json`, `agents.json`) |
+| API keys (encrypted) | `~/.llmgw/secrets.json` and `~/.llmgw/secret.key` (DPAPI-wrapped on Windows) |
+| Claude Code (user) | `~/.claude/settings.json` (`env.ANTHROPIC_*`, `modelPicker.availableModels`) |
+| Claude Code (project) | `<project>/.claude/settings.local.json` (or `settings.json` with `--shared`) |
+| Other agents | See [docs/agents.md](docs/agents.md) |
 
----
+## Development
 
-## 💻 Development
+Bun monorepo:
 
-This project is structured as a **Bun Monorepo**.
+- `packages/core`: providers, profiles, encrypted key store, agent catalog and file editors
+- `packages/server`: Elysia API, Anthropic Messages ↔ OpenAI Chat Completions proxy, install jobs
+- `packages/cli`: the `llmgw` CLI (compiled into the desktop app)
+- `packages/desktop`: Electron + Next.js + shadcn UI, NSIS/DMG packaging
+- `e2e`: Playwright tests for the installed app, the installer E2E (`installer/installer-e2e.ps1`) and the model benchmark (`bench/`)
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/llm-gateway-switcher.git
-cd llm-gateway-switcher
-
-# Install dependencies for all workspaces
 bun install
-
-# Run the CLI locally
-bun run --filter cli dev
-
-# Run the Next.js frontend locally
-bun run --filter web dev
-
-# Run the Electron app (Requires web server to be running or uses electron-vite)
-bun run --filter electron dev
+bun test                                   # unit tests
+bun run desktop                            # Electron in dev mode
+cd packages/desktop && bun run dist:win    # Windows installer → release/windows/
+cd packages/desktop && bun run dist:mac    # macOS DMGs (run on macOS) → release/macos/
+cd e2e && bun run test                     # app E2E against the installed app
 ```
 
-### Workspace Structure
-*   `packages/core`: Shared logic (settings.json parsing, safe merge, provider fetch).
-*   `packages/cli`: Bun-based CLI application.
-*   `packages/web`: Next.js frontend (Renderer process for Electron).
-*   `packages/electron`: Electron Main process and IPC bridge.
+## Publisher
 
----
-
-## 🤝 Contributing
-Contributions are welcome! Please open an issue or submit a Pull Request if you have ideas for new providers, UI improvements, or bug fixes.
-
-## 📄 License
-This project is licensed under the MIT License.
+A.I. MACHINE CO., LTD. (บริษัท เอ.ไอ. แมชชีน จำกัด) · 41/14 ม.12 ต.ลำลูกกา อ.ลำลูกกา จ.ปทุมธานี 12150 · 095-361-4264, 086-260-7999 · sale@aimachine.biz

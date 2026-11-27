@@ -123,7 +123,7 @@ test("S5 model mapping saves every alias", async () => {
 
 test("S5b model picker holds the 30 benchmark models", async () => {
   test.skip(!KEY, "LLMGW_API_KEY not set");
-  const input = page.getByLabel("Model ID to add");
+  const input = page.getByRole("combobox", { name: "Model ID to add" });
   for (const id of MODELS) {
     if (await page.getByRole("button", { name: `Remove ${id}`, exact: true }).count()) continue;
     await input.fill(id);
@@ -141,7 +141,7 @@ test("S6 model picker: refresh catalog, add and remove a custom model", async ()
   test.skip(!KEY, "LLMGW_API_KEY not set");
   await page.getByRole("button", { name: "Refresh Catalog" }).click();
   const id = "e2e/custom-model-check";
-  await page.getByLabel("Model ID to add").fill(id);
+  await page.getByRole("combobox", { name: "Model ID to add" }).fill(id);
   await page.getByRole("button", { name: "Add Custom Model" }).click();
   await expect(page.getByRole("button", { name: `Remove ${id}`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: `Remove ${id}`, exact: true }).click();
@@ -251,7 +251,7 @@ test("S13 Agents: 20 agents with their config paths; Select switches only the ag
   if (await select.isEnabled()) await select.click();
   else {
     await page.getByRole("button", { name: "Agents", exact: true }).click();
-    await page.getByRole("button", { name: /Apply to 1 agent/ }).click();
+    await page.getByRole("button", { name: /Apply to \d+ agents?/ }).click();
   }
   await expect(page.getByRole("status").getByText("Aider")).toBeVisible();
   // Shown on both pages: the Select result card and the Agents header.
@@ -294,4 +294,15 @@ test("S15 Settings: appearance and always on top take effect, then go back", asy
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isAlwaysOnTop())).toBe(true);
   await page.locator("#set-alwaysOnTop").click();
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isAlwaysOnTop())).toBe(false);
+});
+
+test("S16 Model Mapping dropdown lists models even when a value is set", async () => {
+  test.skip(!KEY, "LLMGW_API_KEY not set");
+  await page.getByRole("button", { name: "Model Mapping", exact: true }).click();
+  await page.getByRole("button", { name: "Show models for Opus" }).click();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  expect(await list.getByRole("option").count()).toBeGreaterThan(5);
+  await page.screenshot({ path: "results/s16-dropdown.png" });
+  await page.keyboard.press("Escape");
 });

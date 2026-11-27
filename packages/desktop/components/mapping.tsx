@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ErrorNote, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Combobox } from "@/components/ui/combobox";
 import { Input, Label, Select } from "@/components/ui/input";
 import { ALIASES, api, type Alias, type ProfileView } from "@/lib/api";
 
@@ -60,6 +61,11 @@ export function MappingPage() {
     }
   }, [id]);
 
+  // Load the live catalog for the dropdowns as soon as a profile is shown.
+  useEffect(() => {
+    if (loaded) refresh();
+  }, [loaded, refresh]);
+
   function addCustom() {
     const v = custom.trim();
     if (v && !picker.includes(v)) setPicker([...picker, v]);
@@ -113,25 +119,19 @@ export function MappingPage() {
               <Label htmlFor={`m-${a.key}`}>{a.label}</Label>
               <div className="font-mono text-[10px] text-muted-foreground">{a.env}</div>
             </div>
-            <Input
+            <Combobox
               id={`m-${a.key}`}
-              list="model-options"
+              ariaLabel={a.label}
               value={models[a.key] ?? ""}
+              options={options}
               placeholder="Claude default"
-              onChange={(e) => {
-                setModels({ ...models, [a.key]: e.target.value });
+              onChange={(v) => {
+                setModels({ ...models, [a.key]: v });
                 setSaved(false);
               }}
-              className="font-mono text-[13px]"
-              spellCheck={false}
             />
           </div>
         ))}
-        <datalist id="model-options">
-          {options.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
       </Card>
       <p className="mt-2 text-xs text-muted-foreground">Pick from the list or type any model ID, for example glm-5.4[1m].</p>
 
@@ -174,14 +174,13 @@ export function MappingPage() {
             setSaved(false);
           }}
         >
-          <Input
-            aria-label="Model ID to add"
-            list="model-options"
+          <Combobox
+            ariaLabel="Model ID to add"
             value={custom}
-            onChange={(e) => setCustom(e.target.value)}
+            options={options.filter((m) => !picker.includes(m))}
+            onChange={setCustom}
             placeholder="qwen/qwen3-coder-next"
-            className="font-mono text-[13px]"
-            spellCheck={false}
+            className="flex-1"
           />
           <Button type="submit" variant="outline" disabled={!custom.trim()}>
             <Plus />

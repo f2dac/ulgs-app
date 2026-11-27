@@ -211,7 +211,7 @@ export const AGENTS: AgentDef[] = [
     docs: 'https://claude.com/docs/third-party/claude-desktop/gateway',
     note: 'Claude Desktop ไม่อ่าน settings.json: llmgw สร้างไฟล์ config แบบ gateway ให้ แล้วนำเข้าใน Claude Desktop: Help → Troubleshooting → Enable Developer Mode → Developer → Configure Third-Party Inference → Import configuration → Apply Changes (หรือดับเบิลคลิก .reg / .mobileconfig)',
     files: () => claudeDesktopFiles(),
-    detect: detectBy(['claude'], () => [win ? path.join(process.env.LOCALAPPDATA ?? H('AppData', 'Local'), 'AnthropicClaude') : '/Applications/Claude.app', win ? path.join(appData(), 'Claude') : macSupport('Claude')]),
+    detect: () => detectClaudeDesktop(),
     plan: (ctx) => {
       const cfg: Record<string, unknown> = {
         inferenceProvider: 'gateway',
@@ -843,6 +843,21 @@ ${Object.entries(cfg).map(([k, v]) => `<key>${k}</key><string>${xml(str(v))}</st
   },
 ]
 
+function detectClaudeDesktop(): string | null {
+  if (!win) {
+    for (const d of ['/Applications/Claude.app', H('Applications', 'Claude.app'), macSupport('Claude')]) if (existsSync(d)) return d
+    return null
+  }
+  const local = (!fake() && process.env.LOCALAPPDATA) || H('AppData', 'Local')
+  // MSIX / Microsoft Store and winget installs live under Packages\Claude_<publisher id>.
+  const pkgs = path.join(local, 'Packages')
+  if (existsSync(pkgs)) {
+    const hit = readdirSync(pkgs).find((d) => /^Claude_[a-z0-9]+$/i.test(d) || /^AnthropicPBC\.Claude/i.test(d))
+    if (hit) return path.join(pkgs, hit)
+  }
+  for (const d of [path.join(local, 'AnthropicClaude'), path.join(local, 'Claude-3p'), path.join(appData(), 'Claude')]) if (existsSync(d)) return d
+  return null
+}
 function claudeDesktopFiles(): string[] {
   const dir = path.join(stateDir(), 'claude-desktop')
   return ['llmgw.json', 'llmgw.reg', 'llmgw.mobileconfig'].map((f) => path.join(dir, f))
@@ -1135,13 +1150,16 @@ export interface InstallSpec {
   url?: string
 }
 
+/** winget install that also succeeds when the package is already installed (winget then exits non-zero). */
+const winget = (id: string) =>
+  `winget install --id ${id} -e --accept-source-agreements --accept-package-agreements; if ($LASTEXITCODE -ne 0) { winget list --id ${id} -e --accept-source-agreements | Out-Host; if ($LASTEXITCODE -eq 0) { Write-Output 'Already installed'; exit 0 } else { exit $LASTEXITCODE } }`
 const npm = (pkg: string): InstallSpec => ({ win: `npm install -g ${pkg}`, mac: `npm install -g ${pkg}` })
 const vsix = (id: string, url: string): InstallSpec => ({ win: `code --install-extension ${id}`, mac: `code --install-extension ${id}`, url })
 
 /** The vendors' own install commands (npm packages checked on npmjs.com, scripts on the vendors' sites, 2026-11-26). */
 export const INSTALL: Record<string, InstallSpec> = {
   'claude-code': { win: 'irm https://claude.ai/install.ps1 | iex', mac: 'curl -fsSL https://claude.ai/install.sh | bash' },
-  'claude-desktop': { win: 'winget install --id Anthropic.Claude -e --accept-source-agreements --accept-package-agreements', mac: 'brew install --cask claude', url: 'https://claude.com/download' },
+  'claude-desktop': { win: winget('Anthropic.Claude'), mac: 'brew install --cask claude', url: 'https://claude.com/download' },
   'claude-code-ide': vsix('anthropic.claude-code', 'https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code'),
   codex: npm('@openai/codex'),
   'gemini-cli': npm('@google/gemini-cli'),
@@ -1153,13 +1171,13 @@ export const INSTALL: Record<string, InstallSpec> = {
   goose: { mac: 'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash', url: 'https://goose-docs.ai/docs/getting-started/installation' },
   continue: vsix('Continue.continue', 'https://marketplace.visualstudio.com/items?itemName=Continue.continue'),
   cline: npm('cline'),
-  zed: { win: 'winget install --id ZedIndustries.Zed -e --accept-source-agreements --accept-package-agreements', mac: 'brew install --cask zed', url: 'https://zed.dev/download' },
+  zed: { win: winget('ZedIndustries.Zed'), mac: 'brew install --cask zed', url: 'https://zed.dev/download' },
   'copilot-vscode': vsix('GitHub.copilot-chat', 'https://marketplace.visualstudio.com/items?itemName=GitHub.copilot-chat'),
   'factory-droid': { win: 'irm https://app.factory.ai/cli/windows | iex', mac: 'curl -fsSL https://app.factory.ai/cli | sh' },
   'kimi-code': npm('@moonshot-ai/kimi-code'),
   'mistral-vibe': { win: 'uv tool install --python 3.14 mistral-vibe', mac: 'curl -LsSf https://mistral.ai/vibe/install.sh | bash', url: 'https://docs.mistral.ai/vibe/code/cli' },
   pi: { win: 'npm install -g --ignore-scripts @earendil-works/pi-coding-agent', mac: 'npm install -g --ignore-scripts @earendil-works/pi-coding-agent' },
-  cursor: { win: 'winget install --id Anysphere.Cursor -e --accept-source-agreements --accept-package-agreements', mac: 'brew install --cask cursor', url: 'https://cursor.com/download' },
+  cursor: { win: winget('Anysphere.Cursor'), mac: 'brew install --cask cursor', url: 'https://cursor.com/download' },
   openhands: { url: 'https://docs.openhands.dev/' },
 }
 
